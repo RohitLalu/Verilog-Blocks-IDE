@@ -310,15 +310,16 @@ prove a property with SymbiYosys, and (macOS, Linux) pass a cocotb test that imp
 Windows: OSS CAD Suite's Windows Python is a MinGW build without cocotb, and cocotb's own Windows packages target the
 standard (MSVC) Python, so the app can't ship a working cocotb there yet. Windows users install Python and
 `python -m pip install cocotb pyuvm` themselves; whether cocotb then works with the bundled Icarus on Windows is not yet
-verified. Sizes: about 125 MB on macOS, more on Linux and Windows. The archive is cached in `.cache/tools/`, and
+verified. Sizes, Ollama not counted: about 100 MB on macOS, 230 MB on Linux, 295 MB on Windows. The archive is cached in `.cache/tools/`, and
 neither folder is committed. The only change to upstream files: the `sby` and `yosys-smtbmc` launcher scripts get quotes
 around one path, so they work from a folder with a space.
 
 * Ollama comes from its GitHub release pinned in `tools/tools.lock.json` (with GitHub's sha256). The CUDA, ROCm, Vulkan and
   MLX back ends are dropped (over 1 GB on Linux and Windows); the tutor's 1.5B model runs fine on the CPU (Metal on a
   Mac). It goes into `ollama/`, not `bin/`: the app starts `ollama serve` itself (`server/ollamaRunner.js`), and the
-  verify step and the packaged-app smoke test check that it answers. About 137 MB on macOS. The Linux and Windows
-  archives are about 1.7 GB each to download (cached in `.cache/tools/`, and in CI by the lock file's hash).
+  verify step and the packaged-app smoke test check that it answers. Both pass in CI on macOS, Linux and Windows. About
+  137 MB on macOS. The Linux and Windows archives are about 1.7 GB each to download (cached in `.cache/tools/`, and in
+  CI by the lock file's hash; GitHub-to-GitHub downloads take seconds there).
 * `--with-atalanta` (or `VBIDE_BUNDLE_ATALANTA=1`) also compiles atalanta from the pinned commit. **Off by default**:
   atalanta's README allows teaching and research use only, and no commercial product without permission from its
   author, so shipping it in public installers needs that decision first. Users build it themselves instead, following
