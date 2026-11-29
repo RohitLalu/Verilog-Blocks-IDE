@@ -5,7 +5,7 @@ const os = require('os');
 const { runSimulation } = require('./server/simRunner.js');
 const { runSynthesis } = require('./server/synthRunner.js');
 const { runAtpg } = require('./server/atpgRunner.js');
-const { findLiberty, findFile } = require('./server/pdkFiles.js');
+const { findLiberty, findFile, customPdkEntries, checkCustomLiberty } = require('./server/pdkFiles.js');
 const { safeId, safeName, projectDir, resolveInside, insideAnyRoot, sanitizePrefs } = require('./server/pathSafe.js');
 const { dataDirs, assertWritableLocations } = require('./server/appPaths.js');
 const { toolPath, ivlBaseAlias, removeAlias } = require('./server/toolEnv.js');
@@ -13,6 +13,7 @@ const { run } = require('./server/proc.js');
 const { toolStatus, whichTool } = require('./server/toolStatus.js');
 const { runCocotb } = require('./server/cocotbRunner.js');
 const { runFormal } = require('./server/formalRunner.js');
+const { ensureOllama, stopOllama, bundledOllama } = require('./server/ollamaRunner.js');
 
 // ── modes ─────────────────────────────────────────────────────────────────────────
 //   packaged      : loads dist/index.html from the app bundle; data lives in the per-user data folder
@@ -46,6 +47,9 @@ if (BUNDLED_TOOLS && fs.existsSync(BUNDLED_TOOLS)) {
     if (alias) { process.env.VBIDE_IVL_BASE = path.join(alias, 'lib', 'ivl'); app.on('quit', () => removeAlias(alias)); }
   } catch (e) { console.error('Could not create a space-free path for iverilog; simulation may fail:', e.message); }
 }
+// The tutor's Ollama: inside the packaged app, or the fetched bundle in the source tree during development
+const OLLAMA_TOOLS = BUNDLED_TOOLS || path.join(__dirname, 'resources', 'tools', `${{ darwin: 'mac', linux: 'linux', win32: 'win' }[process.platform]}-${process.arch}`);
+app.on('quit', stopOllama);
 const DIRS = assertWritableLocations(dataDirs({ isPackaged: app.isPackaged, appDir: __dirname, userData: app.getPath('userData') }));
 
 let win;
@@ -92,12 +96,13 @@ const loadPrefs = () => { try { return readJSON(DIRS.prefs); } catch { return {}
 const savePrefs = p => { fs.mkdirSync(path.dirname(DIRS.prefs), { recursive: true }); writeJSON(DIRS.prefs, p); };
 
 // ── PDK ──────────────────────────────────────────────────────────────────────
-ipcMain.handle('pdk:list', async () => readJSON(path.join(__dirname, 'pdk', 'pdk-registry.json')));
+ipcMain.handle('pdk:list', async () => [...readJSON(path.join(__dirname, 'pdk', 'pdk-registry.json')), ...customPdkEntries(loadPrefs())]);
 ipcMain.handle('pdk:cells-manifest', async (_, id) => {
   const p = resolveInside(path.join(__dirname, 'pdk'), safeId(id, 'PDK id'), 'cells-manifest.json');
   return exists(p) ? readJSON(p) : null;
 });
-ipcMain.handle('pdk:validate-path', async (_, { pdkId, rootPath }) => {
+ipcMain.handle('pdk:validate-path', async (_, { pdkId, rootPath, libPath }) => {
+  if (libPath !== undefined) return checkCustomLiberty(rootPath, libPath);
   if (typeof rootPath !== 'string' || !rootPath || !exists(rootPath)) return { ok: false, error: 'Path does not exist' };
   try { if (!fs.statSync(rootPath).isDirectory()) return { ok: false, error: 'Path is not a folder' }; } catch { return { ok: false, error: 'Path does not exist' }; }
   const expected = { sky130: ['sky130_fd_sc_hd.v', 'sky130_fd_sc_hd__tt_025C_1v80.lib'], gf180: ['gf180mcu_fd_sc_mcu7t5v0.v'], ihp130: ['sg13g2_stdcell.v'] };
@@ -154,8 +159,8 @@ ipcMain.handle('project:list-user-blocks', async () => {
 });
 
 // ── Tools (shared runners: the same code the Docker server uses) ─────────────
-ipcMain.handle('yosys:synth', async (_, { projectName, verilog, pdkRoot, pdkId }) =>
-  runSynthesis({ projDir: projectDir(DIRS.projects, projectName || 'tmp'), outDir: DIRS.synthesis, verilog, pdkId, pdkRoot: pdkRoot || '' }));
+ipcMain.handle('yosys:synth', async (_, { projectName, verilog, pdkRoot, pdkId, libPath }) =>
+  runSynthesis({ projDir: projectDir(DIRS.projects, projectName || 'tmp'), outDir: DIRS.synthesis, verilog, pdkId, pdkRoot: pdkRoot || '', libPath }));
 ipcMain.handle('formal:run', async (_, { projectName, verilog, props, mode, depth }) =>
   runFormal({ dir: path.join(projectDir(DIRS.projects, projectName || 'tmp'), 'formal'), verilog, props, mode, depth }));
 ipcMain.handle('cocotb:run', async (_, { projectName, verilog, testPy }) =>
@@ -164,6 +169,10 @@ ipcMain.handle('sim:run', async (_, { projectName, verilog, testbench }) =>
   runSimulation({ simDir: path.join(projectDir(DIRS.projects, projectName || 'tmp'), 'sim'), verilog, testbench }));
 ipcMain.handle('atpg:run', async (_, { projectName, verilog }) =>
   runAtpg({ projDir: projectDir(DIRS.projects, projectName || 'tmp_atpg'), outDir: DIRS.atpg, verilog }));
+
+// The assistant asks for this when it finds no Ollama running
+ipcMain.handle('assistant:start', async () =>
+  ensureOllama({ toolsDir: OLLAMA_TOOLS, modelsDir: process.env.VBIDE_OLLAMA_MODELS || path.join(DIRS.root, 'ollama-models') }));
 
 ipcMain.handle('tools:status', async () => toolStatus({ bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'tools') : null }));
 
@@ -224,12 +233,18 @@ async function smokeTest(loaded) {
       const v = path.join(DIRS.root, 'abc-check.v');
       fs.mkdirSync(DIRS.root, { recursive: true });
       fs.writeFileSync(v, 'module top(input [3:0] a, b, output [3:0] y); assign y = a + b; endmodule\n');
+      // The tutor's runtime: the bundled Ollama must start and answer (no model is downloaded here)
+      if (bundledOllama(BUNDLED_TOOLS)) {
+        const o = await ensureOllama({ toolsDir: BUNDLED_TOOLS, modelsDir: path.join(DIRS.root, 'ollama-models') });
+        result.ollama = o;
+        if (!o.ok) problems.push('bundled Ollama did not start: ' + o.error);
+      } else problems.push('no bundled Ollama in the app');
       const y = await run('yosys', ['-p', `read_verilog "${v}"; synth -top top; abc -g AND,OR,XOR; stat`], { cwd: DIRS.root, timeoutMs: 60000 });
       result.abc = y.code === 0 && /Executing ABC pass/.test(y.out);
       if (!result.abc) problems.push('yosys could not run ABC: ' + (y.error ? String(y.error) : y.out.slice(-800)));
     }
     if (!(page.rootChildren > 0)) problems.push('page did not render (empty #root)');
-    for (const g of ['pdk', 'prefs', 'project', 'yosys', 'sim', 'atpg', 'tools', 'cocotb', 'formal', 'dialog']) if (!(page.apiGroups || []).includes(g)) problems.push('window.api.' + g + ' missing');
+    for (const g of ['pdk', 'prefs', 'project', 'yosys', 'sim', 'atpg', 'tools', 'cocotb', 'formal', 'dialog', 'assistant']) if (!(page.apiGroups || []).includes(g)) problems.push('window.api.' + g + ' missing');
     if (!(page.pdkRegistry > 0)) problems.push('pdk registry not readable: ' + page.pdkError);
     if (page.saveLoadRoundTrip !== true || page.listed !== true) problems.push('project save/load failed: ' + page.projectError);
     if (!page.badNameRejected) problems.push('path-traversal project name was accepted');
@@ -238,6 +253,7 @@ async function smokeTest(loaded) {
     result.problems = problems; result.ok = problems.length === 0;
   } catch (e) { result.error = String(e && e.message || e); }
   clearTimeout(watchdog);
+  stopOllama();
   console.log('SMOKE ' + JSON.stringify(result));
   app.exit(result.ok ? 0 : 1);
 }

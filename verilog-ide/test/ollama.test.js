@@ -74,6 +74,7 @@ test('the tutor is built from the base model with the IDE instructions and teach
   assert.deepEqual(seen, ['using existing layer', 'success']);
   assert.equal(lastCreate.model, TUTOR_MODEL); assert.equal(lastCreate.from, DEFAULT_MODEL);
   assert.equal(lastCreate.system, TUTOR_SYSTEM); assert.equal(lastCreate.parameters.temperature, 0.3);
+  assert.equal(lastCreate.parameters.repeat_penalty, 1.15);
 });
 
 test('an error line from Ollama is reported', async () => {

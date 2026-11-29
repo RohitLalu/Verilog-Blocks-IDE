@@ -59,7 +59,7 @@ export default function Toolbar({ onOpenPDKSelector }) {
     const verilog = doGenV(); setSynthesisRunning(true); setActivePanel('synthesis');
     if (window.api) {
       try {
-        const res = await window.api.yosys.synth({ projectName, verilog, pdkRoot:selectedPDK?.rootPath, pdkId:selectedPDK?.id });
+        const res = await window.api.yosys.synth({ projectName, verilog, pdkRoot:selectedPDK?.rootPath, pdkId:selectedPDK?.id, libPath:selectedPDK?.libPath });
         setSynthesisOutput(res.output);
         if (res.needsPdkPath) {
           pushNotification('Synthesis needs the PDK path — set it in the PDK selector', 'warn');

@@ -81,6 +81,9 @@ const CELL_LOGIC={
   gf180_dffs_n:{isFF:true,e:(i,o)=>`always @(negedge ${i.CLK}) ${o.Q}<=${i.D};`},
 };
 
+// A licensed PDK's cells bring their behaviour from its Liberty file (pdk/libertyCells.js): Verilog with {{PIN}} placeholders
+const logicOf=d=>CELL_LOGIC[d.id]||(d.vtmpl?{isFF:(d.category||'').startsWith('sequential'),e:(i,o)=>d.vtmpl.replace(/\{\{(\w+)\}\}/g,(_,p)=>({...i,...o})[p])}:null);
+
 // Blocks that carry their own Verilog (custom blocks, saved designs placed as blocks) are instantiated like cells; their
 // module definitions go after the top module (pasting them into its body nested one module inside another). A saved design's
 // own "top" is renamed after the block. Definitions are collected by name, so a block used twice, or a design that itself
@@ -106,16 +109,16 @@ export function generateVerilog(nodes,edges,projectName='top',pdkCtx=null){
   const seen=new Set(),topIn=[],topOut=[];
   nodes.forEach(node=>{
     node.data.ports?.inputs?.forEach(p=>{if(!by[`${node.id}:${p.name}`]){const sig=inSig(node,p.name);if(!seen.has(sig)){seen.add(sig);topIn.push({sig,width:p.width});}}});
-    node.data.ports?.outputs?.forEach(p=>{if(!to[`${node.id}:${p.name}`]){const sig=outSig(node,p.name);const isFF=!!CELL_LOGIC[node.data.id]?.isFF;if(!seen.has(sig)){seen.add(sig);topOut.push({sig,width:p.width,isFF});}}});
+    node.data.ports?.outputs?.forEach(p=>{if(!to[`${node.id}:${p.name}`]){const sig=outSig(node,p.name);const isFF=!!logicOf(node.data)?.isFF;if(!seen.has(sig)){seen.add(sig);topOut.push({sig,width:p.width,isFF});}}});
   });
   const portList=[...topIn.map(p=>`    input  wire ${p.width>1?`[${p.width-1}:0] `:''}${p.sig}`),...topOut.map(p=>`    output ${p.isFF?'reg ':'wire '}${p.width>1?`[${p.width-1}:0] `:''}${p.sig}`)].join(',\n');
   const wires=[],regs=[],declared=new Set();
-  edges.forEach(e=>{const src=nodes.find(n=>n.id===e.source);if(!src)return;const nm=e.data?.wireName||`w_${e.id}`;if(declared.has(nm))return;declared.add(nm);const lg=CELL_LOGIC[src.data.id];const sp=src.data.ports?.outputs?.find(p=>p.name===e.sourceHandle);const w=sp?.width||1;(lg?.isFF?regs:wires).push(`    ${lg?.isFF?'reg ':'wire'}${w>1?` [${w-1}:0]`:''} ${e.data?.wireName||`w_${e.id}`};`);});
+  edges.forEach(e=>{const src=nodes.find(n=>n.id===e.source);if(!src)return;const nm=e.data?.wireName||`w_${e.id}`;if(declared.has(nm))return;declared.add(nm);const lg=logicOf(src.data);const sp=src.data.ports?.outputs?.find(p=>p.name===e.sourceHandle);const w=sp?.width||1;(lg?.isFF?regs:wires).push(`    ${lg?.isFF?'reg ':'wire'}${w>1?` [${w-1}:0]`:''} ${e.data?.wireName||`w_${e.id}`};`);});
   const inclSet=new Set();
-  nodes.forEach(n=>{if(!CELL_LOGIC[n.data.id]&&!n.data.isCustomInline&&n.data.file)inclSet.add(n.data.file);});
+  nodes.forEach(n=>{if(!logicOf(n.data)&&!n.data.isCustomInline&&n.data.file)inclSet.add(n.data.file);});
   const body=[],subModules=new Map();
   nodes.forEach(node=>{
-    const lg=CELL_LOGIC[node.data.id];
+    const lg=logicOf(node.data);
     const ins={},outs={};
     node.data.ports?.inputs?.forEach(p=>{ins[p.name]=inSig(node,p.name);});
     node.data.ports?.outputs?.forEach(p=>{outs[p.name]=outSig(node,p.name);});

@@ -28,7 +28,7 @@ export default function App(){
     async function init(){
       if(!selectedPDK){setShowPDKSelector(true);return;}
       try{
-        const ctx=await loadPDK(selectedPDK.id,selectedPDK.rootPath);
+        const ctx=await loadPDK(selectedPDK.id,selectedPDK.rootPath,selectedPDK.libPath);
         setPDKContext(ctx);
         setCellsManifest([...ctx.cells,...userBlocks]);
       }catch(e){console.warn('PDK init:',e);setShowPDKSelector(true);}
@@ -40,8 +40,8 @@ export default function App(){
     setShowPDKSelector(false);
     const{selectedPDK:pdk,userBlocks:ub}=useStore.getState();
     if(pdk){
-      try{const ctx=await loadPDK(pdk.id,pdk.rootPath);setPDKContext(ctx);setCellsManifest([...ctx.cells,...ub]);}
-      catch{setCellsManifest([...ub]);}
+      try{const ctx=await loadPDK(pdk.id,pdk.rootPath,pdk.libPath);setPDKContext(ctx);setCellsManifest([...ctx.cells,...ub]);}
+      catch(e){useStore.getState().pushNotification(`Could not load the PDK: ${e.message}`,'error');setCellsManifest([...ub]);}
     }
   };
 

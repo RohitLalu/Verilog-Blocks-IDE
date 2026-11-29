@@ -22,7 +22,7 @@ export function buildNetlist(nodes,edges){
     const inputNets={},outputNets={};
     node.data.ports?.inputs?.forEach(p=>{if(POWER.has(p.name))return;const netId=inSig(node,p.name);inputNets[p.name]=netId;ensureNet(netId).fanout.push(node.data.instanceName);});
     node.data.ports?.outputs?.forEach(p=>{const netId=outSig(node,p.name);outputNets[p.name]=netId;ensureNet(netId).drivers.push(node.data.instanceName);});
-    cells.set(node.data.instanceName,{cellId,instanceName:node.data.instanceName,inputs:inputNets,outputs:outputNets,isFF:isSequential(cellId),isComb:isCombinational(cellId),state:{Q:'x'},prevCLK:'x',prevCLK_n:'x'});
+    cells.set(node.data.instanceName,{cellId,instanceName:node.data.instanceName,inputs:inputNets,outputs:outputNets,isFF:isSequential(cellId)||(node.data.licensed&&node.data.category?.startsWith('sequential')),isComb:isCombinational(cellId),state:{Q:'x'},prevCLK:'x',prevCLK_n:'x'});
   });
   return{nets,cells,topInputs:topIn,topOutputs:topOut};
 }

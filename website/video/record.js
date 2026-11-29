@@ -8,7 +8,9 @@
 //   -> website/video/out/raw.mp4 (near-lossless master, not committed), and for the site:
 //      website/site/assets/vbide-promo.mp4 (H.264, starts playing while it downloads) + vbide-promo.jpg (poster)
 //
-// Needs ffmpeg on PATH. The window must stay visible and on top while it records (about 80 s).
+// Needs ffmpeg on PATH, and the app's bundled Ollama (npm run fetch-tools) for the tutor scene. The tutor's model (about
+// 1 GB) is downloaded once, before recording starts, into website/video/out/models (not committed; nothing installed system-wide).
+// The window must stay visible and on top while it records (about 100 s).
 const { app } = require('electron');
 const fs = require('fs');
 const os = require('os');
@@ -22,8 +24,10 @@ const OUT = path.join(__dirname, 'out');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'vbide-video-'));
 process.env.VBIDE_DATA_DIR = DATA;
 app.setPath('userData', path.join(DATA, 'profile'));      // fresh UI state, real profile untouched
+process.env.VBIDE_OLLAMA_MODELS = path.join(OUT, 'models');   // kept between recordings: the model downloads once
 process.argv.push('--use-dist');
 require('../../verilog-ide/electron-main.js');
+const { stopOllama } = require('../../verilog-ide/server/ollamaRunner.js');
 
 const cells = JSON.parse(fs.readFileSync(path.join(__dirname, '../../verilog-ide/pdk/sky130/cells-manifest.json'), 'utf8')).cells;
 const cell = id => cells.find(c => c.id === id);
@@ -140,6 +144,22 @@ app.on('browser-window-created', (_e, win) => {
       // ── the story ───────────────────────────────────────────────────────────────────────────────────────────
       await js(`pv.cursor(false); pv.card('<div class="k">Free · open source · macOS, Windows, Linux</div><h1>VerilogBlocks IDE</h1><p>Draw a circuit. Get real Verilog.</p>')`);
       await wait(800);
+      // Off camera (under the title card): open the tutor and set it up through its own button if needed, then close it
+      const dock = `document.querySelector('[aria-label="Learning assistant"]')`;
+      await js(`${byText('Ask')}.click()`);
+      for (let i = 0; ; i++) {
+        if (i > 900) throw new Error('the tutor did not become ready within 15 minutes');
+        const st = await js(`(() => { const d = ${dock}; if (!d) return 'wait'; if (d.querySelector('[aria-label="Question"]')) return 'ready';
+          const b = [...d.querySelectorAll('button')].find(b => /set up/i.test(b.textContent)); if (b) { b.click(); return 'setting up'; }
+          return /could not start|needs Ollama/.test(d.innerText) ? 'no ollama' : 'wait'; })()`);
+        if (st === 'ready') break;
+        if (st === 'no ollama') throw new Error('the app could not start its bundled Ollama: run `npm run fetch-tools` in verilog-ide first');
+        await wait(1000);
+      }
+      await js(`document.querySelector('[aria-label="Close assistant"]').click()`);
+      // load the tutor into memory now, so its answer starts streaming on camera without a cold start
+      const tutor = (await (await fetch('http://127.0.0.1:11434/api/tags')).json()).models.map(m => m.name).find(n => n.startsWith('vbide-tutor'));
+      await fetch('http://127.0.0.1:11434/api/generate', { method: 'POST', body: JSON.stringify({ model: tutor, prompt: '', keep_alive: '30m' }) });
       stop = recorder(win);
       await wait(3200);
       await js(`pv.card(''); pv.cursor(true)`); await wait(700);
@@ -192,8 +212,15 @@ app.on('browser-window-created', (_e, win) => {
       await cap('Measure fault coverage', 'Yosys + atalanta find a test for every stuck-at fault');
       await click('ATPG'); await click('Run ATPG'); await wait(3800);
 
+      await cap('Ask the built-in tutor', 'vbide-tutor: a small AI model that runs on your own computer');
+      await click('Ask'); await wait(900);
+      await click('What is a stuck-at fault');
+      // the real answer streams in: show its opening paragraph (about 300 characters), at most 30 s
+      for (let i = 0; i < 60 && await js(`(${dock}.innerText.split('stuck-at fault?')[1] || '').trim().length < 300`); i++) await wait(500);
+      await wait(2500);
+
       await cap('');
-      await js(`pv.cursor(false); pv.card('<div class="k">Yosys and Icarus Verilog included</div><h1>Free for macOS, Windows and Linux</h1><p>Open source · MIT licence</p><div class="u">vbide.netlify.app</div>')`);
+      await js(`pv.cursor(false); pv.card('<div class="k">Yosys, Icarus Verilog and a local AI tutor included</div><h1>Free for macOS, Windows and Linux</h1><p>Open source · MIT licence</p><div class="u">vbide.netlify.app</div>')`);
       await wait(4500);
       const secs = await stop(); stop = null;
       console.log(`recorded ${secs.toFixed(1)} s -> ${path.relative(process.cwd(), path.join(OUT, 'raw.mp4'))}`);
@@ -204,6 +231,7 @@ app.on('browser-window-created', (_e, win) => {
       ff(['-ss', '1.5', '-i', raw, '-frames:v', '1', '-vf', 'scale=1600:-1', '-q:v', '3', path.join(assets, 'vbide-promo.jpg')]);
       console.log(`web copy: ${(fs.statSync(path.join(assets, 'vbide-promo.mp4')).size / 1e6).toFixed(1)} MB`);
     } catch (e) { console.error(e); process.exitCode = 1; if (stop) await stop(); }
+    stopOllama();
     app.exit();
   });
 });

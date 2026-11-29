@@ -1,6 +1,5 @@
-export function parseLibertyFile(content){
-  const toks=tokenize(content);const p=new Parser(toks);const root=p.parseGroup();return extractLib(root);
-}
+export function parseLibertyTree(content){return new Parser(tokenize(content)).parseGroup();}
+export function parseLibertyFile(content,tree=parseLibertyTree(content)){return extractLib(tree);}
 function tokenize(src){
   const toks=[];let i=0;
   while(i<src.length){

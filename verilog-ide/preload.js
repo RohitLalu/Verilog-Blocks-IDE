@@ -25,4 +25,5 @@ contextBridge.exposeInMainWorld('api', {
   atpg:  { run:   a => ipcRenderer.invoke('atpg:run',    a) },
   tools: { status: () => ipcRenderer.invoke('tools:status') },
   dialog:{ openFolder: () => ipcRenderer.invoke('dialog:open-folder') },
+  assistant:{ start: () => ipcRenderer.invoke('assistant:start') },
 });

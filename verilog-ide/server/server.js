@@ -9,7 +9,7 @@ const { runFormal } = require('./formalRunner.js');
 const { runSimulation } = require('./simRunner.js');
 const { runSynthesis } = require('./synthRunner.js');
 const { runAtpg } = require('./atpgRunner.js');
-const { findLiberty, findFile } = require('./pdkFiles.js');
+const { findLiberty, findFile, customPdkEntries, checkCustomLiberty } = require('./pdkFiles.js');
 const { safeId, projectDir, safeName, resolveInside, insideAnyRoot, sanitizePrefs } = require('./pathSafe.js');
 const { guards, resolveHost, isLoopbackHost } = require('./security.js');
 
@@ -53,7 +53,7 @@ app.get('/api/pdk/list', (req, res) => {
   try {
     const reg = readJSON(path.join(DIRS.pdk, 'pdk-registry.json'));
     reg.forEach(p => { if (ENV_PDK[p.id]) p.detectedPath = ENV_PDK[p.id]; });
-    res.json(reg);
+    res.json([...reg, ...customPdkEntries(loadPrefs())]);
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 app.get('/api/pdk/cells-manifest/:id', (req, res) => {
@@ -62,7 +62,8 @@ app.get('/api/pdk/cells-manifest/:id', (req, res) => {
   res.json(readJSON(p));
 });
 app.post('/api/pdk/validate-path', (req, res) => {
-  const { pdkId, rootPath } = req.body || {};
+  const { pdkId, rootPath, libPath } = req.body || {};
+  if (libPath !== undefined) return res.json(checkCustomLiberty(rootPath, libPath));
   if (typeof rootPath !== 'string' || !rootPath || !exists(rootPath)) return res.json({ ok: false, error: 'Path does not exist' });
   try { if (!fs.statSync(rootPath).isDirectory()) return res.json({ ok: false, error: 'Path is not a folder' }); } catch { return res.json({ ok: false, error: 'Path does not exist' }); }
   const expected = {
@@ -155,12 +156,12 @@ app.get('/api/project/user-blocks', (req, res) => {
 // Maps onto the selected PDK's real cells via its Liberty library. Refuses (needsPdkPath)
 // when the library can't be found — see synthRunner.js.
 app.post('/api/yosys/synth', async (req, res) => {
-  const { projectName, verilog, pdkRoot, pdkId } = req.body;
+  const { projectName, verilog, pdkRoot, pdkId, libPath } = req.body;
   try {
     res.json(await runSynthesis({
       projDir: projectDir(DIRS.projects, projectName || 'tmp'),
       outDir:  DIRS.synthesis,
-      verilog, pdkId, pdkRoot: pdkRoot || ENV_PDK[pdkId] || '',
+      verilog, pdkId, pdkRoot: pdkRoot || ENV_PDK[pdkId] || '', libPath,
     }));
   } catch (e) { res.status(e.status || 500).json({ ok: false, error: e.message, output: e.message }); }
 });

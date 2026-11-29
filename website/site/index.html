@@ -145,11 +145,12 @@
       <ul>
         <li><b>Sees your work:</b> your cells, your Verilog, and your latest simulation, timing, fault-coverage and Yosys results.</li>
         <li><b>Explains, step by step:</b> why this is your critical path, what a stuck-at fault is, what a synthesis error means.</li>
-        <li><b>Private:</b> a small open-source model runs on your own computer through <a href="https://ollama.com">Ollama</a>.
-          Nothing you type leaves the machine.</li>
+        <li><b>Private:</b> a small open-source model runs on your own computer, with <a href="https://ollama.com">Ollama</a> built
+          into the app. Nothing you type leaves the machine.</li>
+        <li><b>Respects your NDA:</b> with a licensed foundry PDK it sees only a redacted view until you confirm your licence allows more.</li>
         <li><b>Always at hand:</b> the chat floats over the canvas, beside whatever panel is open.</li>
       </ul>
-      <a class="btn" href="docs/#assistant">Set it up in two steps</a>
+      <a class="btn" href="docs/#assistant">Set it up in one click</a>
     </div>
     <div class="shot"><img src="assets/shots/assistant.jpg" width="1600" height="883" loading="lazy"
       alt="The assistant chat open beside the timing panel, offering suggested questions such as 'Why is this my critical path?'. The timing panel shows an Explain button."></div>
@@ -162,7 +163,7 @@
     <p class="sub">Built for classrooms and self-study, using the same open-source tools that real open ASIC flows use.</p>
     <div class="grid">
       <div class="card"><h3><span class="dot" style="background:var(--green)"></span>Real standard cells</h3>
-        <p>SKY130 and GF180MCU cell libraries, with their pins, logic and typical delays.</p></div>
+        <p>SKY130 and GF180MCU cell libraries, with their pins, logic and typical delays. Or your own licensed foundry PDK, read from its Liberty file.</p></div>
       <div class="card"><h3><span class="dot" style="background:var(--purple)"></span>Yosys synthesis</h3>
         <p>Maps your design onto the PDK's Liberty cells and reports which cells were used and the chip area.</p></div>
       <div class="card"><h3><span class="dot" style="background:var(--green)"></span>Icarus Verilog simulation</h3>

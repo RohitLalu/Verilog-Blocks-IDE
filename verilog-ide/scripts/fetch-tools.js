@@ -10,6 +10,7 @@
 // verified by running it. Each installer is therefore built on its own OS (.github/workflows/desktop.yml). Only the
 // Windows bundle can also be assembled elsewhere (its DLL imports are read from the files), but then it is not verified.
 // atalanta is opt-in (or VBIDE_BUNDLE_ATALANTA=1) because its licence allows teaching/research use only; see README.
+// Ollama (the tutor's local model runtime) goes into ollama/, outside bin/: the app starts it itself (server/ollamaRunner.js).
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -90,6 +91,11 @@ const RULES = {
   },
 };
 
+// Ollama: the release archive minus its GPU back ends. The tutor's 1.5B model runs on the CPU (Metal on a Mac); CUDA and
+// ROCm alone are over 1 GB. shortcut: no GPU on Linux/Windows; keep cuda_v* here if bigger models are ever offered.
+const OLLAMA_DROP = /(^|\/)(cuda|rocm|vulkan|mlx|jetpack)[^/]*\/|(^|\/)llama-quantize[^/]*$/i;
+const OLLAMA_BIN = { 'mac-arm64': 'ollama', 'linux-x64': 'bin/ollama', 'win-x64': 'ollama.exe' };
+
 const die = msg => { throw new Error(msg); };          // throw, never process.exit: the finally below must clean up
 function sh(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...opts });
@@ -104,11 +110,11 @@ async function sha256(file) {
   return h.digest('hex');
 }
 
-async function download(pin, tag) {
+async function download(pin, { url: tpl, tag } = LOCK.suite) {
   fs.mkdirSync(CACHE, { recursive: true });
   const file = path.join(CACHE, pin.asset);
   if (!fs.existsSync(file) || fs.statSync(file).size !== pin.size) {
-    const url = LOCK.suite.url.replace('{tag}', tag).replace('{asset}', pin.asset);
+    const url = tpl.replace('{tag}', tag).replace('{asset}', pin.asset);
     console.log(`downloading ${url} (${(pin.size / 1e6).toFixed(0)} MB)`);
     const res = await fetch(url);
     if (!res.ok) die(`download failed: HTTP ${res.status} for ${url}`);
@@ -279,6 +285,44 @@ function quoteWrappers(out) {
   }
 }
 
+// Ollama's files to keep: everything but the GPU back ends (archive paths, "./" stripped)
+const ollamaMembers = names => names.map(n => n.replace(/^\.\//, '')).filter(n => n && !n.endsWith('/') && !OLLAMA_DROP.test(n));
+
+async function addOllama(target, out) {
+  const pin = LOCK.ollama.assets[target];
+  if (!pin) die(`no Ollama pin for ${target}`);
+  const archive = await download(pin, LOCK.ollama);
+  const dest = path.join(out, 'ollama');
+  fs.mkdirSync(dest, { recursive: true });
+  // GNU tar can't read .zip; Windows' own tar.exe (bsdtar) can. Both detect .tgz / .tar.zst themselves.
+  const tar = archive.endsWith('.zip') && process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  const rel = path.relative(dest, archive);       // relative: GNU tar reads "D:/x" as a remote host
+  const names = ollamaMembers(sh(tar, ['-tf', rel], { cwd: dest }).split(/\r?\n/));
+  fs.writeFileSync(path.join(dest, 'members.txt'), names.join('\n') + '\n');
+  sh(tar, ['-xf', rel, '-T', 'members.txt'], { cwd: dest });
+  fs.rmSync(path.join(dest, 'members.txt'));
+  if (!fs.existsSync(path.join(dest, OLLAMA_BIN[target]))) die(`Ollama archive has no ${OLLAMA_BIN[target]}`);
+}
+
+// Start the bundled `ollama serve` on a free port with a scrubbed environment and an empty model folder; it must answer
+async function verifyOllama(target, out) {
+  const net = require('net');
+  const port = await new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vbide-ollama-'));
+  const win = target.startsWith('win');
+  const env = { PATH: win ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32') : '/usr/bin:/bin', HOME: tmp, USERPROFILE: tmp,
+    ...(win ? { SystemRoot: process.env.SystemRoot } : {}), OLLAMA_HOST: `127.0.0.1:${port}`, OLLAMA_MODELS: path.join(tmp, 'models') };
+  const p = require('child_process').spawn(path.join(out, 'ollama', OLLAMA_BIN[target]), ['serve'], { env, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      const v = await fetch(`http://127.0.0.1:${port}/api/version`).then(r => r.json()).catch(() => null);
+      if (v?.version) return console.log(`ollama serve answered: version ${v.version}`);
+    }
+    die('the bundled ollama serve did not answer within 30 s');
+  } finally { p.kill(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
+}
+
 function writeNotices(out, withAtalanta) {
   const lic = path.join(out, 'license');
   const parts = [
@@ -291,6 +335,8 @@ function writeNotices(out, withAtalanta) {
   ];
   parts.push('Python 3.11, cocotb, SymbiYosys and the yices solver are unmodified, from the same OSS CAD Suite release;',
     `pyuvm ${LOCK.pyuvm.version} (Apache-2.0) is from PyPI (${LOCK.pyuvm.url}); its licence is in lib/python3.11/site-packages/pyuvm-${LOCK.pyuvm.version}.dist-info.`);
+  parts.push(`Ollama ${LOCK.ollama.tag} (MIT, https://github.com/ollama/ollama) is unmodified, from its GitHub release, without its GPU`,
+    'back ends; its licence and those of the libraries it includes (llama.cpp and others) are the *LICENSE* files in ollama/.');
   if (withAtalanta) parts.push(`atalanta was built from ${LOCK.atalanta.repo} at commit ${LOCK.atalanta.commit}, with one change in random.cpp`,
     '(time((long*)NULL) -> time(NULL), so it compiles on 64-bit Windows). Its README restricts it to teaching and research use.');
   for (const f of fs.existsSync(lic) ? fs.readdirSync(lic).sort() : []) parts.push(`\n===== ${f} =====\n` + fs.readFileSync(path.join(lic, f), 'latin1'));
@@ -347,10 +393,11 @@ async function main(argv) {
   const out = path.join(ROOT, 'resources', 'tools', target);
   if (argv.includes('--check')) {          // `npm run dist` guard: an installer must not silently ship without its tools
     if (!fs.existsSync(path.join(out, 'THIRD_PARTY_NOTICES.txt'))) die(`no bundled tools in ${path.relative(ROOT, out)}: run \`npm run fetch-tools\` first`);
+    if (!fs.existsSync(path.join(out, 'ollama', OLLAMA_BIN[target]))) die(`no bundled Ollama in ${path.relative(ROOT, out)}: run \`npm run fetch-tools\` again`);
     return console.log(`bundled tools present: ${path.relative(ROOT, out)}`);
   }
 
-  const archive = await download(pin, LOCK.suite.tag);
+  const archive = await download(pin);
   const tmp = fs.mkdtempSync(path.join(ROOT, '.cache', 'extract-'));   // next to the archive: tar only ever sees relative paths (GNU tar reads "D:/x" as a remote host)
   try {
     // list, filter here, extract only those members (-T works with GNU tar and bsdtar)
@@ -371,10 +418,11 @@ async function main(argv) {
     for (const [from, to] of copies) copyInto(path.join(suite, from), path.join(out, to));
     if (withAtalanta) { if (!onHost) die('atalanta is compiled on the target OS'); buildAtalanta(target, path.join(out, 'bin')); }
     if (!target.startsWith('win')) await addPyuvm(out);   // needs cocotb, which the Windows suite lacks
+    await addOllama(target, out);
     quoteWrappers(out);
     writeNotices(out, withAtalanta);
     if (!onHost) console.log(`not verified: ${target} can only be run on ${target}`);
-    else if (!argv.includes('--no-verify')) verify(target, out);
+    else if (!argv.includes('--no-verify')) { verify(target, out); await verifyOllama(target, out); }
 
     const size = copies.reduce((s, [, r]) => s + fs.lstatSync(path.join(out, r)).size, 0);
     console.log(`${target}: ${copies.length} files (${libs.size} shared libraries), ${(size / 1e6).toFixed(1)} MB${withAtalanta ? ' + atalanta' : ''} -> ${path.relative(ROOT, out)}`);
@@ -384,4 +432,4 @@ async function main(argv) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error('fetch-tools: ' + e.message); process.exitCode = 1; });
-module.exports = { RULES, selectMembers, parseLdList, parseOtool, parsePeImports, hostTarget };
+module.exports = { RULES, selectMembers, parseLdList, parseOtool, parsePeImports, hostTarget, ollamaMembers, OLLAMA_BIN };
