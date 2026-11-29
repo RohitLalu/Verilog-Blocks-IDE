@@ -120,23 +120,23 @@ export function PDKSelector({onComplete}){
   const[reg,setReg]=useState(FALLBACK);const[picked,setPicked]=useState(selectedPDK?.id||'sky130');
   const[paths,setPaths]=useState({});const[val,setVal]=useState({});const[checking,setChecking]=useState({});
   const[projName,setProjName]=useState(projectName||'my_project');const[loading,setLoading]=useState(false);
-  useEffect(()=>{
-    async function init(){
+  const[prefs,setPrefs]=useState({});const[adding,setAdding]=useState(false);
+  async function init(){
       if(window.api){
         const r=await window.api.pdk.list().catch(()=>FALLBACK);setReg(r);
-        const prefs=await window.api.prefs.get().catch(()=>({}));
+        const prefs=await window.api.prefs.get().catch(()=>({}));setPrefs(prefs);
         const saved=prefs.pdkPaths||{};
         const merged={...saved};
         r.forEach(p=>{if(p.detectedPath&&!merged[p.id])merged[p.id]=p.detectedPath;});
         setPaths(merged);
       }
-    }
-    init();
-  },[]);
+  }
+  useEffect(()=>{init();},[]);
   const handleValidate=async(pdkId,path)=>{
     if(!window.api||!path)return;
     setChecking(c=>({...c,[pdkId]:true}));
-    let res;try{res=await window.api.pdk.validatePath({pdkId,rootPath:path});}catch(e){res={ok:false,error:e.message};}
+    const libPath=reg.find(r=>r.id===pdkId)?.libPath;
+    let res;try{res=await window.api.pdk.validatePath({pdkId,rootPath:path,...(libPath?{libPath}:{})});}catch(e){res={ok:false,error:e.message};}
     setChecking(c=>({...c,[pdkId]:false}));setVal(v=>({...v,[pdkId]:res}));
   };
   const handleConfirm=async()=>{
@@ -183,12 +183,18 @@ export function PDKSelector({onComplete}){
                       </div>
                       {checking[pdk.id]&&<div style={{color:'#475569',fontSize:11,marginTop:5}}>Checking...</div>}
                       {val[pdk.id]&&<div style={{color:val[pdk.id].ok?'#4ade80':'#f87171',fontSize:11,marginTop:5,fontFamily:"'JetBrains Mono',monospace"}}>{val[pdk.id].ok?'✓ Found':'✗ Not found'}</div>}
-                      <div style={{color:'#334155',fontSize:10,marginTop:6,fontFamily:"'JetBrains Mono',monospace"}}>In Docker: {defaultPathHint[pdk.id]}</div>
+                      {pdk.custom?<>
+                        <div style={{color:'#475569',fontSize:10,marginTop:6,fontFamily:"'JetBrains Mono',monospace",wordBreak:'break-all'}}>Liberty: {pdk.libPath}</div>
+                        <TutorConsent pdk={pdk} prefs={prefs} setPrefs={setPrefs}/>
+                      </>:<div style={{color:'#334155',fontSize:10,marginTop:6,fontFamily:"'JetBrains Mono',monospace"}}>In Docker: {defaultPathHint[pdk.id]}</div>}
                     </div>
                   )}
                 </div>
               ))}
             </div>
+            {window.api&&!isLocked&&(adding
+              ?<LicensedPdkForm prefs={prefs} onCancel={()=>setAdding(false)} onAdded={async id=>{setAdding(false);await init();setPicked(id);}}/>
+              :<button onClick={()=>setAdding(true)} style={{marginTop:10,background:'transparent',border:'1px dashed #facc1566',borderRadius:8,color:'#facc15',fontSize:12,padding:'9px 14px',cursor:'pointer',width:'100%',textAlign:'left'}}>+ Add a licensed PDK (your foundry's Liberty file)</button>)}
           </div>
         </div>
         <div style={{padding:'16px 24px',borderTop:'1px solid #1e2733',display:'flex',justifyContent:'flex-end',gap:10}}>
@@ -198,6 +204,56 @@ export function PDKSelector({onComplete}){
       </div>
     </div>
   );
+}
+
+// A licensed PDK: the user's own foundry kit, read from its Liberty file. Its files stay on this computer.
+function LicensedPdkForm({prefs,onCancel,onAdded}){
+  const[f,setF]=useState({name:'',vendor:'',root:'',lib:''});const[msg,setMsg]=useState(null);
+  const set=k=>e=>setF(v=>({...v,[k]:e.target.value}));
+  const browse=async()=>{const d=await window.api.dialog.openFolder().catch(()=>null);if(d)setF(v=>({...v,root:d}));};
+  const add=async()=>{
+    if(!f.name.trim()||!f.vendor.trim())return setMsg({ok:false,error:'Give the PDK a name and its vendor.'});
+    const r=await window.api.pdk.validatePath({pdkId:'custom',rootPath:f.root,libPath:f.lib}).catch(e=>({ok:false,error:e.message}));
+    if(!r.ok)return setMsg(r);
+    const list=prefs.customPdks||[],slug=f.name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,16)||'pdk';
+    let id=`custom_${slug}`;for(let n=2;list.some(c=>c.id===id);n++)id=`custom_${slug}_${n}`;
+    try{await window.api.prefs.set({customPdks:[...list,{id,name:f.name,vendor:f.vendor,libPath:f.lib}],pdkPaths:{...(prefs.pdkPaths||{}),[id]:f.root}});}
+    catch(e){return setMsg({ok:false,error:e.message});}
+    onAdded(id);
+  };
+  const inp={...iStyle,fontSize:11,fontFamily:"'JetBrains Mono',monospace"};
+  return(<div style={{marginTop:10,border:'1px solid #facc1544',borderRadius:8,background:'#0d1117',padding:'12px 14px',display:'flex',flexDirection:'column',gap:8}}>
+    <div style={{color:'#facc15',fontSize:13,fontWeight:600}}>Add a licensed PDK</div>
+    <div style={{color:'#64748b',fontSize:11,lineHeight:1.5}}>For a foundry kit you are licensed to use. The app reads the cells, their logic and their timing from the
+      Liberty (.lib) file; nothing leaves this computer. The tutor only sees this PDK's details if you allow it below, after adding.</div>
+    <div style={{display:'flex',gap:8}}><input value={f.name} onChange={set('name')} placeholder="Name, e.g. Foundry 65nm LP" style={inp}/><input value={f.vendor} onChange={set('vendor')} placeholder="Vendor" style={inp}/></div>
+    <div style={{display:'flex',gap:6}}><input value={f.root} onChange={set('root')} placeholder="PDK folder" style={inp}/><GhostBtn onClick={browse}>Browse…</GhostBtn></div>
+    <input value={f.lib} onChange={set('lib')} placeholder="Liberty file inside it, e.g. …/lib/stdcell_tt_1v2_25c.lib" style={inp}/>
+    {msg&&!msg.ok&&<div style={{color:'#f87171',fontSize:11}}>{msg.error}</div>}
+    <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}><GhostBtn onClick={onCancel}>Cancel</GhostBtn>
+      <button onClick={add} style={{background:'#facc15',border:'none',borderRadius:6,color:'#0d0d0d',fontSize:12,fontWeight:700,padding:'6px 16px',cursor:'pointer'}}>Add PDK</button></div>
+  </div>);
+}
+
+// May the local tutor read this licensed PDK's data? Off until the user confirms both statements; untick to withdraw.
+function TutorConsent({pdk,prefs,setPrefs}){
+  const c=prefs.tutorConsent?.[pdk.id]||{},granted=c.allow&&c.nda;
+  const toggle=k=>async e=>{
+    const next={...c,[k]:e.target.checked};next.at=next.allow&&next.nda?new Date().toISOString():null;
+    const tutorConsent={...(prefs.tutorConsent||{}),[pdk.id]:next};
+    try{await window.api.prefs.set({tutorConsent});setPrefs(p=>({...p,tutorConsent}));}catch{}
+  };
+  const box={display:'flex',gap:8,alignItems:'flex-start',color:'#94a3b8',fontSize:11,lineHeight:1.5,marginTop:6,cursor:'pointer'};
+  return(<div style={{marginTop:10,paddingTop:10,borderTop:'1px solid #1e2733'}}>
+    <div style={{color:'#e2e8f0',fontSize:11.5,fontWeight:600}}>Tutor access to this PDK</div>
+    <label style={box}><input type="checkbox" checked={!!c.allow} onChange={toggle('allow')}/>
+      <span>Let the local tutor read this PDK's data: cell names, logic and timing, and the Verilog and tool results that contain them.</span></label>
+    <label style={box}><input type="checkbox" checked={!!c.nda} onChange={toggle('nda')}/>
+      <span>My licence or NDA with {pdk.vendor||'the vendor'} permits sharing this data with an AI tool that runs on this computer.</span></label>
+    <div style={{color:granted?'#4ade80':'#64748b',fontSize:10.5,marginTop:6}}>{granted
+      ?`The tutor sees your full design and results (confirmed ${String(c.at||'').slice(0,10)}). Untick either box to withdraw.`
+      :'The tutor sees a redacted view: the shape of your circuit and how far along the flow you are, without cell names, timing, Verilog or tool logs.'}</div>
+  </div>);
 }
 
 function Modal({title,onClose,children,width=580}){

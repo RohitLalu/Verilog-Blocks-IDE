@@ -52,5 +52,27 @@
     "file": "pyuvm-5.0.0-py3-none-any.whl",
     "url": "https://files.pythonhosted.org/packages/3b/19/394894dcfbcaca315f96c4c5edb9a58582d234718647ad76efe49aa20088/pyuvm-5.0.0-py3-none-any.whl",
     "sha256": "9165a06b5544b1a33af242b0c4cdfc5f3e5d3e6463aeef69a35884a8bd6a91cd"
+  },
+  "ollama": {
+    "_comment": "Local model runtime for the tutor (MIT). GitHub publishes these sha256 digests. Only the CPU/Metal runtime is kept: GPU folders (CUDA, ROCm, Vulkan, MLX) are dropped.",
+    "tag": "v0.40.19",
+    "url": "https://github.com/ollama/ollama/releases/download/{tag}/{asset}",
+    "assets": {
+      "linux-x64": {
+        "asset": "ollama-linux-amd64.tar.zst",
+        "size": 1649689331,
+        "sha256": "8eb99f9dd91c82f4c51a2c891415bfbdf07bd43f627d82514c47dfd613d2070f"
+      },
+      "mac-arm64": {
+        "asset": "ollama-darwin.tgz",
+        "size": 189225505,
+        "sha256": "c335802128e9ac33fc0599fa9da661c3d44fbe0dc0176bb6a2f4134386205942"
+      },
+      "win-x64": {
+        "asset": "ollama-windows-amd64.zip",
+        "size": 1718318809,
+        "sha256": "0114b9f103d783b96f14390cf7f11d0fa360040b3ee9941f370fdee503cca308"
+      }
+    }
   }
 }

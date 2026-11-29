@@ -3,6 +3,7 @@
 // where the Liberty timing library lives, and which cells logic synthesis must never use.
 const fs = require('fs');
 const path = require('path');
+const { insideAnyRoot } = require('./pathSafe.js');
 
 const exists = p => { try { return fs.existsSync(p); } catch { return false; } };
 
@@ -61,4 +62,20 @@ function findLiberty(pdkId, rootPath) {
   return chooseLiberty(pdk, findFiles(rootPath, n => pdk.liberty.includes(n) || pdk.libertyPattern.test(n)));
 }
 
-module.exports = { PDKS, exists, findFiles, findFile, findLiberty, chooseLiberty };
+// ── Licensed (custom) PDKs: added by the user, kept in prefs.customPdks; the folder is prefs.pdkPaths[id] ──────────────
+// ABC already skips cells without a function (fill, tap, decap); these would still be picked for plain logic.
+const CUSTOM_DONT_USE = /(clk_?(buf|inv)|dly|delay|tie_?(h|l|hi|lo)\b)/i;
+
+// Entries for the PDK list, next to the registry's
+const customPdkEntries = prefs => (prefs.customPdks || []).map(c => ({ ...c, process: 'licensed', foundry: c.vendor,
+  color: '#facc15', enabled: true, custom: true, description: `Licensed PDK from ${c.vendor}. Cells and timing come from ${path.basename(c.libPath)}.` }));
+
+// The Liberty file must be a .lib inside the PDK folder (symlinks resolved), like every Liberty file the app reads
+function checkCustomLiberty(rootPath, libPath) {
+  if (typeof rootPath !== 'string' || !rootPath || !exists(rootPath)) return { ok: false, error: 'The PDK folder does not exist.' };
+  if (typeof libPath !== 'string' || !/\.lib$/i.test(libPath) || !exists(libPath)) return { ok: false, error: 'Choose an existing Liberty (.lib) file.' };
+  if (!insideAnyRoot(libPath, [rootPath])) return { ok: false, error: 'The Liberty file must be inside the PDK folder.' };
+  return { ok: true, liberty: libPath, found: {} };
+}
+
+module.exports = { PDKS, exists, findFiles, findFile, findLiberty, chooseLiberty, CUSTOM_DONT_USE, customPdkEntries, checkCustomLiberty };

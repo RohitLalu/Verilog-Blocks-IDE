@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState}from'react';
 import useStore from'../store/graphStore.js';
 import{generateVerilog}from'../codegen/graphToVerilog.js';
 import{DEFAULT_MODEL,TUTOR_MODEL,installedModels,pullModel,createTutor,chat,buildMessages}from'../lib/ollama.js';
-import{buildContext}from'../lib/assistantContext.js';
+import{buildContext,scrubNames}from'../lib/assistantContext.js';
 
 // The learning assistant: a chat floating over the canvas, so it stays open beside any panel. It runs the IDE's own
 // tutor model locally in Ollama and is told about the student's design and latest results with every question.
@@ -19,9 +19,18 @@ export default function AssistantDock(){
   const[error,setError]=useState('');
   const abort=useRef(null),endRef=useRef(null),waiting=useRef('');   // waiting: an Explain question held until setup is done
 
+  const[startError,setStartError]=useState('');
+  const[redacted,setRedacted]=useState(false);        // last question went with the redacted view of a licensed PDK
   const check=async()=>{
     setModels(undefined);setError('');
-    const m=await installedModels();setModels(m);
+    let m=await installedModels();
+    // Desktop app: start its own bundled Ollama when none is running
+    if(m===null&&window.api?.assistant){
+      const r=await window.api.assistant.start().catch(e=>({ok:false,error:e.message}));
+      setStartError(r.ok?'':r.error||'');
+      if(r.ok)m=await installedModels();
+    }
+    setModels(m);
     if(m&&!m.includes(model))setModel(m.includes(TUTOR_MODEL)?TUTOR_MODEL:(m.find(x=>x.startsWith('vbide-tutor'))||TUTOR_MODEL));
   };
   useEffect(()=>{check();return()=>abort.current?.abort();},[]);
@@ -44,9 +53,13 @@ export default function AssistantDock(){
   };
 
   const send=async(text,useModel=model)=>{
-    const q=(text??input).trim();if(!q||busy)return;
+    let q=(text??input).trim();if(!q||busy)return;
     const st=useStore.getState();
-    const context=withWork?buildContext({nodes:st.nodes,verilog:st.nodes.length?generateVerilog(st.nodes,st.edges,st.projectName,st.pdkContext).verilog:'',
+    // A licensed PDK stays out of the tutor's view until the user confirmed both statements in the PDK settings
+    const pdk=st.selectedPDK,consent=pdk?.custom?(await window.api?.prefs.get().catch(()=>({})))?.tutorConsent?.[pdk.id]:null;
+    const confidential=!!pdk?.custom&&!(consent?.allow&&consent?.nda);setRedacted(confidential);
+    if(confidential)q=scrubNames(q,[...(st.pdkContext?.cells||[]).flatMap(c=>[c.cell,c.label]),...st.nodes.map(n=>n.data.instanceName)]);
+    const context=withWork?buildContext({confidential,nodes:st.nodes,verilog:st.nodes.length?generateVerilog(st.nodes,st.edges,st.projectName,st.pdkContext).verilog:'',
       pdkName:st.selectedPDK?.name||st.selectedPDK?.id,simOutput:st.simOutput,lastVCD:st.lastVCD,staResult:st.staResult,atpgResult:st.atpgResult,synthesisOutput:st.synthesisOutput,cocotbResult:st.cocotbResult,formalResult:st.formalResult}):'';
     const asked=[...history,{role:'user',content:q}];
     setHistory([...asked,{role:'assistant',content:''}]);if(text===undefined)setInput('');setBusy(true);setError('');
@@ -75,11 +88,13 @@ export default function AssistantDock(){
         </div>
       </div>
 
-      {models===undefined&&<div style={S.note}>Looking for Ollama…</div>}
+      {models===undefined&&<div style={S.note}>Starting the tutor…</div>}
 
       {models===null&&<div style={S.note}>
         <p style={S.p}>The assistant is VerilogBlocks' own tutor, a small open-source model that runs on your computer with
           <b> Ollama</b>. Nothing you type leaves this machine.</p>
+        {startError&&<p style={{...S.p,color:'#f87171'}}>{startError}</p>}
+        <p style={S.p}>{window.api?.assistant?'The app could not start its own Ollama. You can run Ollama yourself instead:':'This browser version needs Ollama running on this computer:'}</p>
         <ol style={{margin:'0 0 10px',paddingLeft:18}}>
           <li>Install Ollama from <a href="https://ollama.com/download" target="_blank" rel="noreferrer" style={S.link}>ollama.com/download</a> (free; macOS, Windows, Linux).</li>
           <li>Start it; it runs in the background.</li>
@@ -89,7 +104,7 @@ export default function AssistantDock(){
       </div>}
 
       {models&&!ready&&!setup&&<div style={S.note}>
-        <p style={S.p}>Ollama is running. Set up the <b>VerilogBlocks tutor</b> once: it is built from Qwen2.5-Coder 1.5B
+        <p style={S.p}>Set up the <b>VerilogBlocks tutor</b> once: it is built from Qwen2.5-Coder 1.5B
           (Apache-2.0) with instructions about this app.{hasBase?' The base model is already here, so this takes seconds.':' This downloads about 1 GB.'}</p>
         <button onClick={setUp} style={S.btn}>{hasBase?'Set up the tutor':'Download and set up (about 1 GB)'}</button>
         {input&&<p style={{...S.p,marginTop:10,color:'#64748b'}}>Your question will be sent when setup is done: “{input.slice(0,80)}{input.length>80?'…':''}”</p>}
@@ -122,6 +137,7 @@ export default function AssistantDock(){
             {busy?<button onClick={()=>abort.current?.abort()} style={S.btn}>Stop</button>
                  :<button onClick={()=>send()} disabled={!input.trim()} style={{...S.btn,opacity:input.trim()?1:.5}}>Ask</button>}
           </div>
+          {redacted&&<div style={{color:'#facc15',fontSize:9.5,marginTop:5}}>Licensed PDK: the tutor gets a redacted view, without cell names, timing, Verilog or logs. Change this under Tutor access in the PDK settings.</div>}
           <div style={{color:'#334155',fontSize:9.5,marginTop:5}}>A small local model can be wrong. Check important answers.</div>
         </div>
       </>}

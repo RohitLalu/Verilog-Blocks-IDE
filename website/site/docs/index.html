@@ -45,6 +45,7 @@
     <a href="#waves">The waveform viewer</a>
     <a href="#cocotb">cocotb tests (Python)</a>
     <a href="#synth">Synthesis (Yosys)</a>
+    <a href="#licensed">Licensed PDKs</a>
     <a href="#formal">Formal verification</a>
     <a href="#sta">Timing (STA)</a>
     <a href="#atpg">Fault coverage (ATPG)</a>
@@ -144,6 +145,32 @@
       <a href="https://github.com/fossi-foundation/ciel">ciel</a> or volare) and click <b>Validate</b>.</p>
     <p>Without a Liberty file the app refuses to synthesise rather than report results for the wrong cells.</p>
 
+    <h2 id="licensed">Licensed PDKs</h2>
+    <p>If you hold a licence for a foundry's PDK (through your university, a shuttle programme or your employer), you can design with its
+      standard cells instead of SKY130 or GF180MCU. The app reads everything it needs from the kit's <b>Liberty (.lib) file</b>, and the
+      files never leave your computer.</p>
+    <ol>
+      <li>Open the PDK selector (a new project, or the PDK chip in the toolbar while the canvas is empty) and click
+        <b>+ Add a licensed PDK</b>.</li>
+      <li>Give it a name and its vendor, choose the PDK folder, and enter the path of a Liberty file inside that folder (a typical corner,
+        for example <code>…_tt_1v2_25c.lib</code>). Click <b>Add PDK</b>, then <b>Create Project</b>.</li>
+    </ol>
+    <p>The cell list is built from that file: every cell with a readable logic function, flip-flop or latch, with its pins. Drawing, the
+      Verilog, simulation, timing (from the Liberty tables), ATPG, formal checks and Yosys synthesis onto the kit's cells all work as with the
+      open PDKs. Cells the app can't model are left out: tri-state and bus cells, state tables, cells marked <code>dont_use</code>, and
+      physical-only cells such as fillers and taps.</p>
+    <h3>Tutor access</h3>
+    <p>A PDK's data is usually under NDA, so the tutor does not see it until you say so. Under the licensed PDK in the PDK selector,
+      <b>Tutor access</b> has two boxes. Tick both only if they are true:</p>
+    <ul>
+      <li>you let the local tutor read this PDK's data (cell names, logic and timing, and the Verilog and tool results that contain them);</li>
+      <li>your licence or NDA with the vendor permits sharing that data with an AI tool that runs on your computer.</li>
+    </ul>
+    <p>Until then the tutor gets a <b>redacted view</b>: the shape of your circuit (for example "3 × 2-input logic cell, 1 × flip-flop") and how
+      far along the flow you are, without cell names, timing numbers, the Verilog or tool logs. Cell names in your questions are replaced by
+      <code>[PDK cell]</code> before they are sent, and the chat says so. Untick either box at any time to withdraw. The tutor always runs on
+      your computer; the boxes are about what your licence allows, not about data leaving the machine.</p>
+
     <h2 id="formal">Formal verification</h2>
     <p>Simulation checks the inputs you choose; a formal check covers <b>all</b> of them. <b>⊨ Formal</b> opens a properties module that wraps your
       design: every input is free, so the checker considers every value. Write what must always hold:</p>
@@ -187,11 +214,10 @@ end</code></pre>
     <p>VerilogBlocks IDE has its own tutor, <b>vbide-tutor</b>. It explains digital design using your circuit and your results, and it
       runs on your own computer: nothing you type leaves the machine.</p>
     <h3>Set it up</h3>
-    <ol>
-      <li>Install <a href="https://ollama.com/download">Ollama</a> (free; macOS, Windows, Linux) and start it. It runs in the background.</li>
-      <li>In the app, click <b>✦ Ask</b>, then <b>Set up the tutor</b>. The app downloads the base model, Qwen2.5-Coder 1.5B
-        (Apache-2.0, about 1 GB), once, and builds vbide-tutor from it with instructions about this app. That's it.</li>
-    </ol>
+    <p>The app comes with <a href="https://ollama.com">Ollama</a>, the program that runs the model, built in (from version 2.2). Click
+      <b>✦ Ask</b>, then <b>Download and set up</b>. The app downloads the base model, Qwen2.5-Coder 1.5B (Apache-2.0, about 1 GB), once,
+      and builds vbide-tutor from it with instructions about this app. That's it. If Ollama is already running on your computer, the app
+      uses that one instead. (Version 2.1 needs Ollama installed separately from <a href="https://ollama.com/download">ollama.com</a>.)</p>
     <h3>Use it</h3>
     <ul>
       <li>Ask in your own words: "Why is this my critical path?", "What is a stuck-at fault?", "How do I add a carry input?".</li>
@@ -199,6 +225,8 @@ end</code></pre>
         On a cell's <b>?</b> help, <b>✦ Ask about this cell</b>.</li>
       <li>With <b>Use my design and results</b> ticked, each question goes with your cells, your Verilog and the latest simulation,
         timing, ATPG and Yosys results. Untick it for general questions.</li>
+      <li>With a <a href="#licensed">licensed PDK</a>, the tutor sees a redacted view of your work until you allow more under
+        <b>Tutor access</b>.</li>
       <li>The chat floats over the canvas and stays open beside any panel. Closing it keeps the conversation; <b>Clear</b> starts over.</li>
       <li>It knows how far along the recommended flow you are (design, simulation, timing check, synthesis, test vectors, formal
         verification) and can suggest the next step; once you reach testing it introduces design-for-test and structured verification
@@ -206,8 +234,10 @@ end</code></pre>
         cleanly they synthesise.</li>
     </ul>
     <div class="shot"><img src="../assets/shots/assistant.jpg" width="1600" height="883" loading="lazy" alt="The assistant open beside the timing panel with suggested questions."></div>
-    <p>A small model can be wrong; check important answers. To remove it later: <code>ollama rm vbide-tutor:2.1 qwen2.5-coder:1.5b</code>.
-      To see exactly how the tutor is built: <code>ollama show vbide-tutor:2.1 --modelfile</code>.</p>
+    <p>A small model can be wrong; check important answers. A version trained specially for this app is in the works. The model is stored
+      in the <code>ollama-models</code> folder inside the app's data folder (see <a href="#data">Where your work is saved</a>); delete that
+      folder to remove it. With your own Ollama: <code>ollama rm vbide-tutor:2.2 qwen2.5-coder:1.5b</code>, and
+      <code>ollama show vbide-tutor:2.2 --modelfile</code> shows exactly how the tutor is built.</p>
 
     <h2 id="layout">Panels and tabs</h2>
     <p>Every tool you open (Verilog, Yosys, STA, Testbench, Waveform, ATPG) becomes a <b>tab</b> in the right-hand frame, like Vivado's windows:
@@ -239,7 +269,7 @@ end</code></pre>
       <tr><td>Linux</td><td><code>~/.config/VerilogBlocks IDE</code></td></tr>
     </table></div>
     <p>Projects are ordinary folders (<code>graph.json</code>, <code>top.v</code>, the testbench); outputs of synthesis and ATPG sit next
-      to them. Updating the app leaves them in place.</p>
+      to them. The tutor's model is in <code>ollama-models</code>. Updating the app leaves them in place.</p>
 
     <h2 id="trouble">Troubleshooting</h2>
     <h3>macOS says the app is "damaged"</h3>
@@ -254,9 +284,9 @@ end</code></pre>
       and check <b>⚙ Tools</b>. On macOS and Linux the app also looks in <code>~/.local/bin</code>, where the guide installs it.</p>
     <h3>Synthesis refuses to run</h3>
     <p>It needs your PDK's Liberty file: open the PDK selector (the PDK chip in the toolbar), enter your PDK root folder and click <b>Validate</b>.</p>
-    <h3>The assistant says it can't find Ollama</h3>
-    <p>Make sure Ollama is installed and running (its icon shows in the menu bar or system tray, or run <code>ollama serve</code>), then click
-      <b>Check again</b>.</p>
+    <h3>The assistant says it could not start Ollama</h3>
+    <p>The app starts its own Ollama on <code>127.0.0.1:11434</code>. If another program uses that port, close it (or start your own Ollama
+      there, which the app then uses) and click <b>Check again</b>. The browser (Docker) version always needs Ollama running on your computer.</p>
     <h3>Something else</h3>
     <p>Open an <a href="https://github.com/RohitLalu/Verilog-Blocks-IDE/issues">issue on GitHub</a> with what you did, what you expected and
       what happened; a screenshot and the <b>⚙ Tools</b> window's contents help.</p>
@@ -264,7 +294,7 @@ end</code></pre>
     <h2 id="licences">Licences</h2>
     <p>VerilogBlocks IDE is MIT-licensed. It includes unmodified Yosys (ISC) and Icarus Verilog (GPL-2.0) from OSS CAD Suite, run as separate
       programs; their licence texts come with the app. atalanta is not included (teaching and research use only; see its guide).
-      The assistant's base model, Qwen2.5-Coder 1.5B, is Apache-2.0; Ollama is MIT.</p>
+      The assistant's base model, Qwen2.5-Coder 1.5B, is Apache-2.0; Ollama (MIT) is included unmodified, without its GPU back ends.</p>
   </main>
 </div>
 

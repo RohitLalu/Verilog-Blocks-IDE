@@ -1,7 +1,15 @@
-import{parseLibertyFile,getCellDelay}from'./libertyParser.js';
+import{parseLibertyFile,parseLibertyTree,getCellDelay}from'./libertyParser.js';
+import{manifestFromLiberty}from'./libertyCells.js';
 const _cache={};
-export async function loadPDK(pdkId,pdkRoot=null){
-  const key=`${pdkId}:${pdkRoot}`;if(_cache[key])return _cache[key];
+// libPath: a licensed PDK's Liberty file. Its cells and timing both come from that file.
+export async function loadPDK(pdkId,pdkRoot=null,libPath=null){
+  const key=`${pdkId}:${pdkRoot}:${libPath}`;if(_cache[key])return _cache[key];
+  if(libPath){
+    const r=await window.api.pdk.readLib({libPath});
+    if(!r.ok)throw new Error(r.error||'Could not read the Liberty file');
+    const tree=parseLibertyTree(r.content);
+    const ctx=new PDKContext(pdkId,manifestFromLiberty(tree,pdkId),parseLibertyFile(r.content,tree));_cache[key]=ctx;return ctx;
+  }
   let manifest=null;
   if(window.api?.pdk?.cellsManifest)manifest=await window.api.pdk.cellsManifest(pdkId).catch(()=>null);
   if(!manifest){try{const r=await fetch(`/pdk/${pdkId}/cells-manifest.json`);if(r.ok)manifest=await r.json();}catch{}}

@@ -3,8 +3,10 @@
 A free desktop app for learning digital and ASIC design. Drag real SkyWater SKY130 (or GF180MCU) standard cells onto a
 canvas and wire them up. The app writes the Verilog, simulates it with Icarus Verilog, synthesises it with Yosys, and
 reports static timing and stuck-at fault coverage (ATPG), checks properties formally with SymbiYosys, and runs cocotb and
-pyuvm (UVM in Python) testbenches. Yosys, Icarus Verilog, SymbiYosys, and Python with cocotb and pyuvm come with the app
-(on Windows, cocotb and pyuvm are not included; see *Bundled tools*).
+pyuvm (UVM in Python) testbenches. Its own learning assistant, **vbide-tutor**, explains your circuit and results with a
+small AI model that runs on your computer. Yosys, Icarus Verilog, SymbiYosys, Python with cocotb and pyuvm, and Ollama (the
+tutor's model runtime) come with the app (on Windows, cocotb and pyuvm are not included; see *Bundled tools*). Besides the
+open SKY130 and GF180MCU PDKs, you can design with a **licensed foundry PDK** read from its Liberty file.
 
 * **Website:** https://rohitlalu.github.io/Verilog-Blocks-IDE/ (a one-minute video, screenshots, downloads)
 * **Download:** the [latest release](https://github.com/RohitLalu/Verilog-Blocks-IDE/releases/latest) for macOS
@@ -27,7 +29,7 @@ point the app at your SKY130 or GF180 PDK folder when it asks.
 
 ## What you can do
 
-1. **Start a project** on a process (SkyWater SKY130 or GlobalFoundries GF180MCU).
+1. **Start a project** on a process (SkyWater SKY130 or GlobalFoundries GF180MCU), or on a licensed PDK you add (see below).
 2. **Draw** by dragging standard cells onto the canvas and wiring output pins to input pins. Wires are named after
    their driver; mismatched widths and second drivers are refused. Undo, redo, copy and paste work.
 3. **Read the Verilog**: structural Verilog updates as you draw. Unconnected pins become the module's ports.
@@ -42,20 +44,43 @@ point the app at your SKY130 or GF180 PDK folder when it asks.
 10. **Ask the tutor** (**✦ Ask**, or **✦ Explain** next to any result): VerilogBlocks' own assistant explains your
    circuit, your simulation, timing, ATPG and Yosys results, and any cell. It runs locally (see below).
 
-### The learning assistant
+### The learning assistant (vbide-tutor)
 
-The assistant is **vbide-tutor**, a small open-source model made for this app. It runs on your own computer through
-[Ollama](https://ollama.com), so nothing you type leaves the machine.
+The assistant is **vbide-tutor**, a small open-source model set up for this app. It runs on your own computer, so nothing
+you type leaves the machine. The app brings its own [Ollama](https://ollama.com) (the program that runs the model) and
+starts it when you open the assistant; if an Ollama is already running on `127.0.0.1:11434`, the app uses that one.
 
-1. Install Ollama (free; macOS, Windows, Linux) and start it.
-2. In VerilogBlocks IDE click **✦ Ask**, then **Set up the tutor**. The app downloads the base model, Qwen2.5-Coder 1.5B
-   (Apache-2.0, about 1 GB), once, and builds `vbide-tutor` from it in your Ollama, with instructions about this app and
-   settings for steady explanations. No training is involved; you can see it with `ollama show vbide-tutor:2.1`.
-3. Ask away. Each question goes with your design (cells, Verilog) and your latest simulation, timing, ATPG and Yosys
-   results, so you can ask "why is this my critical path?" or press **✦ Explain** next to a result.
+1. Click **✦ Ask**, then **Download and set up**. The app downloads the base model, Qwen2.5-Coder 1.5B (Apache-2.0,
+   about 1 GB), once, into its data folder (`ollama-models/`), and builds `vbide-tutor:2.2` from it with instructions
+   about this app and settings for steady explanations (temperature 0.3, repeat penalty 1.15, 8k context).
+2. Ask away. Each question goes with your design (cells, Verilog) and your latest simulation, timing, ATPG, Yosys,
+   cocotb and formal results, so you can ask "why is this my critical path?" or press **✦ Explain** next to a result.
+3. It knows the recommended flow (design, simulation, timing, synthesis, test vectors, formal) and suggests the next
+   step; once testing starts it introduces design-for-test and UVM-style verification.
 
-The chat floats over the canvas and stays open beside any panel. A small local model can be wrong; check important
-answers.
+The chat floats over the canvas and stays open beside any panel. Today's tutor is the base model with instructions; it
+has not been trained for this app yet, so it can be wrong or vague, especially about specific results. Check important
+answers. A fine-tuned tutor is planned (see *Roadmap*). The browser (Docker) version needs Ollama running on the computer.
+
+### Licensed PDKs
+
+If you hold a licence for a foundry PDK, add it in the PDK selector (**+ Add a licensed PDK**): a name, the vendor, the
+PDK folder and a Liberty (`.lib`) file inside it. The app builds the cell list from that file: each cell's pins and its
+logic `function`, `ff` or `latch` group become a cell you can draw with, and its Verilog behaviour comes from the same
+function. Simulation, STA (with the Liberty timing tables), ATPG, formal checks and Yosys synthesis onto the kit's cells
+then work as with the open PDKs. Cells the app can't model are left out: tri-state, bus and state-table cells, cells
+marked `dont_use`, and physical-only cells (fill, tap). The PDK's files stay where they are; the app only reads them.
+
+**Tutor access.** PDK data is usually under NDA, so the tutor does not see it by default. Under the licensed PDK, *Tutor
+access* has two boxes, and only both together give the tutor the full view:
+
+* "Let the local tutor read this PDK's data: cell names, logic and timing, and the Verilog and tool results that contain them."
+* "My licence or NDA with *vendor* permits sharing this data with an AI tool that runs on this computer."
+
+Until both are ticked, the tutor gets a redacted view: the circuit's shape (for example "3 x 2-input logic cell,
+1 x flip-flop") and the flow progress, without cell names, timing numbers, Verilog or tool logs, and cell names in
+questions are replaced by `[PDK cell]` before they are sent. The choice is saved per PDK with the date it was given
+(`tutorConsent` in the preferences file); untick either box to withdraw.
 
 Everything runs on your computer. Projects are ordinary files in your user folder (see *Where your data lives*).
 
@@ -79,7 +104,7 @@ Everything runs on your computer. Projects are ordinary files in your user folde
 * **⚙ Tools** window: which tools the app uses (bundled or installed), their versions and locations; atalanta build
   guide ([docs/ATALANTA.md](docs/ATALANTA.md)) linked from it and from the ATPG panel.
 
-**v2.1.0**
+**v2.1.0 (released)**
 
 * The assistant becomes **vbide-tutor**, built for this app, and is fully part of the IDE: it sees your design and your
   latest simulation, timing, ATPG, Yosys and cocotb results and how far along the flow you are; **✦ Explain** buttons next
@@ -95,15 +120,26 @@ Everything runs on your computer. Projects are ordinary files in your user folde
 * Content-Security-Policy on the app's pages.
 * The Delete key works on a Mac keyboard; a panel error no longer blanks the window.
 
+**v2.2.0 (next)**
+
+* Ollama is bundled with the app (CPU runtime; Metal on macOS), so the tutor needs no separate install. The tutor model
+  still downloads once on first use.
+* Licensed foundry PDKs, read from their Liberty file, with per-PDK **Tutor access** (redacted until the user confirms
+  their licence allows sharing with a local AI).
+* vbide-tutor 2.2: knows about licensed PDKs; a repeat penalty stops the small model from looping.
+* Promo video shows the tutor.
+
 **Next**
 
+* **Fine-tuned vbide-tutor**, trained in Google Colab sessions: LoRA on Qwen2.5-Coder 1.5B with a curated set of
+  questions and answers about this app, digital design, and explaining real results from the app (simulation, STA, ATPG,
+  Yosys, formal). It will be exported as GGUF and published as an Ollama model, so the app downloads it instead of the
+  base model. The current tutor is often vague or wrong about specific results; this is what training should fix.
 * Promo video: soft background music, a Yosys synthesis run, and a bigger module built from smaller custom modules.
 
 **Later**
 
 * The complete [LibreLane](https://github.com/librelane/librelane) RTL-to-GDS flow, driven from the GUI.
-* A fine-tuned vbide-tutor (LoRA on a curated set of questions and answers about this app and digital design),
-  published as an Ollama model.
 * An agentic assistant for chip design that proposes and carries out design decisions once the requirements are
   clearly understood.
 * A GDS layout viewer, in the spirit of the [Tiny Tapeout GDS viewer](https://gds-viewer.tinytapeout.com).
@@ -203,6 +239,8 @@ During development (`npm run start`) the tools come from your `PATH`; on macOS t
 | `npm run start` / `electron:dist` | Inside the source tree (`projects/`, `synthesis/`, `atpg/`), so existing local projects stay visible |
 | Anything | Set `VBIDE_DATA_DIR=/some/folder` to override both |
 
+The tutor's model is in `ollama-models/` inside that folder (`VBIDE_OLLAMA_MODELS` overrides it).
+
 ### Package the desktop app
 
 ```bash
@@ -267,6 +305,7 @@ prove a property with SymbiYosys, and (macOS, Linux) pass a cocotb test that imp
 | Python 3.11 (standard library, trimmed) | ✓ | ✓ | ✓ (runs SymbiYosys) |
 | cocotb | ✓ | ✓ | – |
 | pyuvm (from PyPI, pinned) | ✓ | ✓ | – |
+| Ollama (`ollama/`, without GPU back ends) | ✓ | ✓ | ✓ |
 
 Windows: OSS CAD Suite's Windows Python is a MinGW build without cocotb, and cocotb's own Windows packages target the
 standard (MSVC) Python, so the app can't ship a working cocotb there yet. Windows users install Python and
@@ -275,6 +314,11 @@ verified. Sizes: about 125 MB on macOS, more on Linux and Windows. The archive i
 neither folder is committed. The only change to upstream files: the `sby` and `yosys-smtbmc` launcher scripts get quotes
 around one path, so they work from a folder with a space.
 
+* Ollama comes from its GitHub release pinned in `tools/tools.lock.json` (with GitHub's sha256). The CUDA, ROCm, Vulkan and
+  MLX back ends are dropped (over 1 GB on Linux and Windows); the tutor's 1.5B model runs fine on the CPU (Metal on a
+  Mac). It goes into `ollama/`, not `bin/`: the app starts `ollama serve` itself (`server/ollamaRunner.js`), and the
+  verify step and the packaged-app smoke test check that it answers. About 137 MB on macOS. The Linux and Windows
+  archives are about 1.7 GB each to download (cached in `.cache/tools/`, and in CI by the lock file's hash).
 * `--with-atalanta` (or `VBIDE_BUNDLE_ATALANTA=1`) also compiles atalanta from the pinned commit. **Off by default**:
   atalanta's README allows teaching and research use only, and no commercial product without permission from its
   author, so shipping it in public installers needs that decision first. Users build it themselves instead, following
@@ -308,7 +352,9 @@ npx electron ../website/video/record.js       # video -> website/site/assets/vbi
 ```
 
 Both open the app in a window and drive it; leave the window visible while they run. Put `atalanta` on `PATH` first
-so the ATPG step has results.
+so the ATPG step has results. The video's tutor scene uses the bundled Ollama (`npm run fetch-tools` first); the model is
+downloaded once into `website/video/out/models/` (not committed) before recording starts. Record on an idle machine:
+the recorder keeps real time, so a busy CPU makes every step slow.
 
 ### Docker workflow
 
@@ -328,6 +374,9 @@ The backend can read and write files, so it is locked down by default:
 - `/api/pdk/read-lib` serves only `.lib` files that sit inside a configured PDK folder.
 - The cocotb and formal routes run the user's own Python test and SymbiYosys job, with the server's user rights. Another
   reason never to expose the API to others.
+- The bundled Ollama listens on `127.0.0.1:11434` only. It is started on demand and stopped when the app quits.
+- A licensed PDK's Liberty file is read only if it is a `.lib` inside that PDK's folder (symlinks resolved), like every
+  Liberty file. The tutor gets that PDK's data only with the user's two-part consent (see *Licensed PDKs*).
 - The built app's pages carry a Content-Security-Policy: scripts only from the app, network only to the app itself and
   the local Ollama (the assistant); no plugins, frames or form posts.
 - Never expose the API to an untrusted network: there is no login. Use a reverse proxy with authentication for shared servers.

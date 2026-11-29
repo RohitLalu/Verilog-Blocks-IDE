@@ -14,7 +14,7 @@ test('generated and local-only files are ignored', opts, () => {
   for (const p of [
     'node_modules/x/index.js', 'sub/dir/node_modules/y.js', 'dist/index.html', 'release/VBiDE.dmg',
     'Electron.app/Contents/MacOS/Electron', 'build/VBiDE.AppImage', 'VBiDE.deb', 'VBiDE Setup.exe',
-    'projects/a/graph.json', 'synthesis/output/top_synth.v', 'atpg/top.bench', 'pdk/user-blocks/a.json', '.vbide-prefs.json',
+    'projects/a/graph.json', 'ollama-models/blobs/x', 'synthesis/output/top_synth.v', 'atpg/top.bench', 'pdk/user-blocks/a.json', '.vbide-prefs.json',
     // paths outside verilog-ide/ are covered by the repo-root .gitignore alone
     '../tool/node_modules/x.js', '../tool/dist/index.html', '../tool/Electron.app/Contents/MacOS/Electron',
     'resources/tools/mac-arm64/bin/yosys', '.cache/tools/suite.tgz',

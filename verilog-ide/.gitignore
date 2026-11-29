@@ -15,6 +15,7 @@ release/
 /docker-projects/
 /docker-synthesis/
 /docker-userblocks/
+/ollama-models/
 
 # Bundled EDA tools (built by `npm run fetch-tools`) and the download cache
 /resources/tools/

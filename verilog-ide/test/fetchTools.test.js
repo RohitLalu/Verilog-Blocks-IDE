@@ -83,3 +83,14 @@ test('PE import tables are read without running the file (minimal PE32+ with one
   b.writeUInt32LE(0x1100, 0x400 + 12); b.write('zlib1.dll\0', 0x500, 'latin1'); // one descriptor, then a zero one
   assert.deepEqual(parsePeImports(b), ['zlib1.dll']);
 });
+
+test('the bundled Ollama keeps its CPU runtime and drops the GPU back ends', () => {
+  const { ollamaMembers, OLLAMA_BIN } = require('../scripts/fetch-tools.js');
+  assert.deepEqual(ollamaMembers(['./', './bin/ollama', './lib/ollama/', './lib/ollama/libggml-cpu-haswell.so', './lib/ollama/cuda_v12/libcublas.so.12',
+    'lib/ollama/rocm/x.so', 'lib/ollama/vulkan/y.so', 'mlx_metal_v3/libmlx.dylib', 'llama-quantize', 'llama-server', 'ollama.exe']),
+    ['bin/ollama', 'lib/ollama/libggml-cpu-haswell.so', 'llama-server', 'ollama.exe']);
+  for (const t of Object.keys(RULES)) {
+    assert.ok(OLLAMA_BIN[t], `${t}: where the ollama binary sits`);
+    assert.match(lock.ollama.assets[t].sha256, /^[0-9a-f]{64}$/, `${t}: Ollama sha256`);
+  }
+});

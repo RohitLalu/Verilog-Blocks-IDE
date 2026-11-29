@@ -7,14 +7,20 @@
 const fs = require('fs');
 const path = require('path');
 const { run } = require('./proc.js');
-const { PDKS, exists, findLiberty } = require('./pdkFiles.js');
+const { PDKS, exists, findLiberty, CUSTOM_DONT_USE, checkCustomLiberty } = require('./pdkFiles.js');
 const { prepareLiberty } = require('./libertyFilter.js');
 
 const DEFAULT_TIMEOUT_MS = Number(process.env.VBIDE_SYNTH_TIMEOUT_MS) || 120000;
 const SAFE_PATH = /^[^"\r\n\0]+$/;   // every path is placed inside "..." in a Yosys script
 const refuse = output => ({ ok: false, needsPdkPath: true, output });
 
-function resolveLiberty(pdkId, pdkRoot) {
+// libPath: a licensed PDK's Liberty file, chosen by the user (inside pdkRoot)
+function resolveLiberty(pdkId, pdkRoot, libPath) {
+  if (libPath) {
+    const c = checkCustomLiberty(pdkRoot, libPath);
+    if (!c.ok) return refuse(`${c.error}\n\nFix the licensed PDK in the PDK selector, then run synthesis again.`);
+    return { lib: libPath, pdk: { label: 'licensed PDK', dontUse: CUSTOM_DONT_USE } };
+  }
   if (!pdkId) return refuse('Synthesis needs a technology library, but no PDK is selected.\n\nChoose a PDK and its install path in the PDK selector, then run synthesis again.');
   const pdk = PDKS[pdkId];
   if (!pdk) return { ok: false, output: `Synthesis is not supported for PDK "${pdkId}" yet.` };
@@ -28,8 +34,8 @@ function resolveLiberty(pdkId, pdkRoot) {
   return { lib, pdk };
 }
 
-async function runSynthesis({ projDir, outDir, verilog, pdkId, pdkRoot, timeoutMs = DEFAULT_TIMEOUT_MS }) {
-  const r = resolveLiberty(pdkId, pdkRoot);
+async function runSynthesis({ projDir, outDir, verilog, pdkId, pdkRoot, libPath, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+  const r = resolveLiberty(pdkId, pdkRoot, libPath);
   if (!r.lib) return r;                       // refusal / unsupported: Yosys is never started
 
   const vPath = path.join(projDir, 'top.v');

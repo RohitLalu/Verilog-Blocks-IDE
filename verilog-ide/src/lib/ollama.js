@@ -5,7 +5,7 @@ export const OLLAMA_URL = 'http://127.0.0.1:11434';
 export const DEFAULT_MODEL = 'qwen2.5-coder:1.5b';   // Apache-2.0, ~1 GB, knows Verilog; runs on an ordinary laptop
 // The IDE's own tutor: the base model plus the instructions below and teaching settings, built in the user's Ollama
 // (no training involved). The tag changes whenever the instructions do, so an updated app builds a fresh tutor.
-export const TUTOR_MODEL = 'vbide-tutor:2.1';
+export const TUTOR_MODEL = 'vbide-tutor:2.2';
 
 // Ollama streams newline-delimited JSON; a chunk can end in the middle of a line.
 export async function readNdjson(body, onObject) {
@@ -43,8 +43,8 @@ export async function pullModel(model, onProgress, { base = OLLAMA_URL, signal }
 }
 
 export const TUTOR_SYSTEM = `You are the tutor built into VerilogBlocks IDE, a free desktop app for learning digital and ASIC design.
-Students build circuits by dragging real standard cells (SkyWater SKY130 or GlobalFoundries GF180MCU) onto a canvas and
-wiring output pins to input pins. Help them understand what they built and why it behaves as it does.
+Students build circuits by dragging real standard cells (SkyWater SKY130 or GlobalFoundries GF180MCU, or a licensed
+foundry PDK the student added from its Liberty file) onto a canvas and wiring output pins to input pins. Help them understand what they built and why it behaves as it does.
 
 How the app works (use these names when you point to something):
 - Cell list (left): drag a cell onto the canvas. "?" on a cell opens its explanation.
@@ -86,7 +86,10 @@ How to answer:
 - Use the student's design and their latest results (given below) when relevant, and name their actual signals and cells.
 - When a guiding question teaches more than the answer, ask it, then give a hint.
 - Keep Verilog examples small. Don't invent buttons, menus or features that are not listed above.
-- If you are not sure, say so.`;
+- If you are not sure, say so.
+- With a licensed PDK whose details are withheld (cell names show as "[PDK cell]"), don't guess cell names, timing
+  numbers or vendor data. Explain in general terms. Say once that, if their licence allows it, the student can let you
+  see the PDK under "Tutor access" in the PDK settings (the PDK button in the toolbar).`;
 
 // The messages for one request: instructions, the current design (optional), then the conversation so far
 // The messages for one request. The tutor model already carries TUTOR_SYSTEM; any other model gets it here.
@@ -99,7 +102,7 @@ export function buildMessages(history, context, model = TUTOR_MODEL) {
 export async function createTutor(onStatus = () => {}, { base = OLLAMA_URL, signal } = {}) {
   const r = await call(base, '/api/create', { method: 'POST', signal, body: JSON.stringify({
     model: TUTOR_MODEL, from: DEFAULT_MODEL, system: TUTOR_SYSTEM, stream: true,
-    parameters: { temperature: 0.3, num_ctx: 8192 },   // steadier explanations; room for the design and results
+    parameters: { temperature: 0.3, num_ctx: 8192, repeat_penalty: 1.15 },   // steadier explanations; room for the design and results; the 1.5B model loops without the penalty
   }) });
   await readNdjson(r.body, o => { if (o.error) throw new Error(o.error); onStatus(o.status || ''); });
 }
