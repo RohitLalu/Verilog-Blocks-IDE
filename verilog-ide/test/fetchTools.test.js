@@ -94,3 +94,15 @@ test('the bundled Ollama keeps its CPU runtime and drops the GPU back ends', () 
     assert.match(lock.ollama.assets[t].sha256, /^[0-9a-f]{64}$/, `${t}: Ollama sha256`);
   }
 });
+
+test('a download whose connection drops is retried', async () => {
+  const { fetchToFile } = require('../scripts/fetch-tools.js');
+  const os = require('os');
+  let hits = 0;
+  const srv = require('http').createServer((req, res) => { if (++hits === 1) req.socket.destroy(); else res.end('payload'); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vbide-dl-')), 'f');
+  try { await fetchToFile(`http://127.0.0.1:${srv.address().port}/f`, dest); } finally { srv.close(); }
+  assert.equal(hits, 2);
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'payload');
+});
