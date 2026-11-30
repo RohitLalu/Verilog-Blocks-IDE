@@ -110,16 +110,30 @@ async function sha256(file) {
   return h.digest('hex');
 }
 
+// Download url to dest (via dest.part). Retries: a dropped connection (Node says only "fetch failed") once failed a release build.
+async function fetchToFile(url, dest, tries = 4) {
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(dest + '.part'));
+      return fs.renameSync(dest + '.part', dest);
+    } catch (e) {
+      const why = `${e.message}${e.cause ? ` (${e.cause.code || e.cause.message})` : ''}`;
+      if (i >= tries) die(`download failed after ${tries} tries: ${why} for ${url}`);
+      console.log(`download failed (${why}); retrying in ${5 * i} s`);
+      await new Promise(r => setTimeout(r, 5000 * i));
+    }
+  }
+}
+
 async function download(pin, { url: tpl, tag } = LOCK.suite) {
   fs.mkdirSync(CACHE, { recursive: true });
   const file = path.join(CACHE, pin.asset);
   if (!fs.existsSync(file) || fs.statSync(file).size !== pin.size) {
     const url = tpl.replace('{tag}', tag).replace('{asset}', pin.asset);
     console.log(`downloading ${url} (${(pin.size / 1e6).toFixed(0)} MB)`);
-    const res = await fetch(url);
-    if (!res.ok) die(`download failed: HTTP ${res.status} for ${url}`);
-    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(file + '.part'));
-    fs.renameSync(file + '.part', file);
+    await fetchToFile(url, file);
   }
   if (fs.statSync(file).size !== pin.size) die(`${pin.asset}: size ${fs.statSync(file).size}, expected ${pin.size}`);
   const sum = await sha256(file);
@@ -264,10 +278,7 @@ async function addPyuvm(out) {
   const whl = path.join(CACHE, file);
   if (!fs.existsSync(whl)) {
     console.log(`downloading ${url}`);
-    const res = await fetch(url);
-    if (!res.ok) die(`download failed: HTTP ${res.status} for ${url}`);
-    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(whl + '.part'));
-    fs.renameSync(whl + '.part', whl);
+    await fetchToFile(url, whl);
   }
   const sum = await sha256(whl);
   if (sum !== want) die(`${file}: sha256 ${sum} does not match tools.lock.json`);
@@ -432,4 +443,4 @@ async function main(argv) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error('fetch-tools: ' + e.message); process.exitCode = 1; });
-module.exports = { RULES, selectMembers, parseLdList, parseOtool, parsePeImports, hostTarget, ollamaMembers, OLLAMA_BIN };
+module.exports = { RULES, selectMembers, parseLdList, parseOtool, parsePeImports, hostTarget, ollamaMembers, OLLAMA_BIN, fetchToFile };
