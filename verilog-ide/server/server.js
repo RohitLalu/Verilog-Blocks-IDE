@@ -157,6 +157,9 @@ app.get('/api/project/user-blocks', (req, res) => {
 // when the library can't be found — see synthRunner.js.
 app.post('/api/yosys/synth', async (req, res) => {
   const { projectName, verilog, pdkRoot, pdkId, libPath } = req.body;
+  // a licensed PDK's Liberty file: only from a configured PDK folder, like /api/pdk/read-lib
+  if (libPath !== undefined && !insideAnyRoot(libPath, [...Object.values(ENV_PDK), ...Object.values(loadPrefs().pdkPaths || {})]))
+    return res.status(403).json({ ok: false, output: 'That Liberty file is not inside a configured PDK folder.' });
   try {
     res.json(await runSynthesis({
       projDir: projectDir(DIRS.projects, projectName || 'tmp'),

@@ -187,3 +187,11 @@ test('the server binds to loopback unless explicitly told otherwise', () => {
   assert.equal(resolveHost({ VBIDE_HOST: '0.0.0.0' }), '0.0.0.0');
   assert.equal(isLoopbackHost('127.0.0.1'), true); assert.equal(isLoopbackHost('0.0.0.0'), false);
 });
+
+test('synthesis takes a licensed PDK\'s Liberty file only from a configured PDK folder', async () => {
+  // the request names its own root, but only the configured folders count (otherRoot is not configured)
+  const r = await post('/api/yosys/synth', { projectName: 'p', verilog: 'module top; endmodule', pdkId: 'custom_x', pdkRoot: otherRoot, libPath: path.join(otherRoot, 'o.lib') });
+  assert.equal(r.status, 403);
+  const link = await post('/api/yosys/synth', { projectName: 'p', verilog: 'module top; endmodule', pdkId: 'custom_x', pdkRoot, libPath: path.join(pdkRoot, 'lib', 'link.lib') });
+  assert.equal(link.status, 403, 'a symlink out of the PDK folder is refused');
+});
