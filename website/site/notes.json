@@ -1,0 +1,5 @@
+{
+  "_help": "Developer notes: shown as banners at the top of the homepage. Add an entry to show one; empty the list to hide them all. level: info, warn or error. text is shown as plain text. link (optional): an https:// address or a page of this site, e.g. download/. Push to main to publish.",
+  "_example": { "date": "2026-11-30", "level": "warn", "text": "The Windows installer is being rebuilt; download v2.1.0 meanwhile.", "link": "download/" },
+  "notes": []
+}

@@ -127,7 +127,6 @@ Everything runs on your computer. Projects are ordinary files in your user folde
 * Licensed foundry PDKs, read from their Liberty file, with per-PDK **Tutor access** (redacted until the user confirms
   their licence allows sharing with a local AI).
 * vbide-tutor 2.2: knows about licensed PDKs; a repeat penalty stops the small model from looping.
-* Promo video shows the tutor.
 
 **Next**
 
@@ -135,7 +134,6 @@ Everything runs on your computer. Projects are ordinary files in your user folde
   questions and answers about this app, digital design, and explaining real results from the app (simulation, STA, ATPG,
   Yosys, formal). It will be exported as GGUF and published as an Ollama model, so the app downloads it instead of the
   base model. The current tutor is often vague or wrong about specific results; this is what training should fix.
-* Promo video: soft background music, a Yosys synthesis run, and a bigger module built from smaller custom modules.
 
 **Later**
 
@@ -150,13 +148,8 @@ Everything runs on your computer. Projects are ordinary files in your user folde
 .
 ├── README.md
 ├── LICENSE
-├── netlify.toml            # website deploy: publishes website/site, no build step
 ├── .github/workflows/      # desktop.yml: build + test + package on macOS, Linux, Windows; releases on v* tags
 ├── docs/ATALANTA.md         # how users build atalanta for ATPG (licence terms included)
-├── website/
-│   ├── site/               # the static website (index.html, screenshots, promo video)
-│   ├── capture/            # capture.js: screenshots of the real app
-│   └── video/              # record.js: records the promo video from the real app
 ├── prev_iter/              # older prototypes, reference only (not built; their package files were removed so
 │                           #   Dependabot stops flagging them; restore from git history to run one)
 └── verilog-ide/            # the application
@@ -276,11 +269,11 @@ Releases go to the repository's GitHub **Releases** page as a draft that you rev
 
 The tag must match the version (`v` + `version`), or the release job stops.
 Always create a release by pushing the tag as above. A release (or tag) made on GitHub's *Draft a new release* page
-does not start the workflow, so it stays empty, and if it is published it becomes "latest" and the website's download
-buttons break. If that happens, delete that release and its tag, then push the tag from your clone.
+does not start the workflow, so it stays empty, and if it is published it becomes "latest" and the
+`releases/latest/download/<file>` links break. If that happens, delete that release and its tag, then push the tag from your clone.
 
-The website's download buttons link to `releases/latest/download/<file>`, so publishing a release updates them; the
-installer names carry no version number for that reason.
+Download links point to `releases/latest/download/<file>`, so publishing a release updates them; the installer names
+carry no version number for that reason.
 Public installers never include atalanta (see below).
 
 Until the apps are code-signed, users see a warning the first time they open them:
@@ -340,22 +333,6 @@ two Google Fonts and falls back to system fonts when offline.
 ```bash
 npm run build
 ```
-
-### Website and video
-
-The site in `website/site/` is plain HTML (no build). Netlify publishes it from `main` using `netlify.toml`.
-Its screenshots and the promo video are recorded from the real app:
-
-```bash
-cd verilog-ide && npm run build
-npx electron ../website/capture/capture.js    # screenshots -> website/site/assets/shots/
-npx electron ../website/video/record.js       # video -> website/site/assets/vbide-promo.mp4 (+ poster); needs ffmpeg
-```
-
-Both open the app in a window and drive it; leave the window visible while they run. Put `atalanta` on `PATH` first
-so the ATPG step has results. The video's tutor scene uses the bundled Ollama (`npm run fetch-tools` first); the model is
-downloaded once into `website/video/out/models/` (not committed) before recording starts. Record on an idle machine:
-the recorder keeps real time, so a busy CPU makes every step slow.
 
 ### Docker workflow
 
