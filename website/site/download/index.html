@@ -44,8 +44,9 @@
         <a class="btn primary" data-asset="dmg" href="https://github.com/RohitLalu/Verilog-Blocks-IDE/releases/latest/download/VerilogBlocks-IDE-mac-arm64.dmg">Download .dmg</a>
         <a class="alt" data-asset="maczip" href="https://github.com/RohitLalu/Verilog-Blocks-IDE/releases/latest/download/VerilogBlocks-IDE-mac-arm64.zip">or the .zip</a>
         <details open><summary>First launch</summary>
-          <p>Open the .dmg and drag the app to Applications. The app isn't signed by Apple yet, so macOS may say it is
-            "damaged". Run this once in Terminal, then open the app normally:</p>
+          <p>Open the .dmg and drag the app to Applications. The app isn't signed by Apple yet, so macOS can't confirm who made
+            it and may say it is "damaged" (the file is fine). <a href="#verify">Check that the download is genuine</a> first,
+            then run this once in Terminal and open the app normally:</p>
           <p><code>xattr -dr com.apple.quarantine "/Applications/VerilogBlocks IDE.app"</code></p>
         </details>
       </div>
@@ -55,8 +56,9 @@
         <a class="btn primary" data-asset="exe" href="https://github.com/RohitLalu/Verilog-Blocks-IDE/releases/latest/download/VerilogBlocks-IDE-Setup-x64.exe">Download installer</a>
         <a class="alt" data-asset="winzip" href="https://github.com/RohitLalu/Verilog-Blocks-IDE/releases/latest/download/VerilogBlocks-IDE-win-x64.zip">or the portable .zip (no installation)</a>
         <details open><summary>First launch</summary>
-          <p>The installer isn't code-signed yet, so Windows SmartScreen may show "Windows protected your PC".
-            Click <b>More info</b>, then <b>Run anyway</b>. It installs for your user only; no admin rights needed.</p>
+          <p>The installer isn't code-signed yet, so Windows SmartScreen may show "Windows protected your PC": it can't confirm
+            who made the file. <a href="#verify">Check that the download is genuine</a> first, then click <b>More info</b> and
+            <b>Run anyway</b>. It installs for your user only; no admin rights needed.</p>
         </details>
       </div>
       <div class="card dl" data-os="linux">
@@ -102,20 +104,33 @@
         without GPU back ends (the small tutor model runs on the CPU, or Metal on a Mac). The model itself (about 1 GB) downloads the first time you
         set up the tutor; see <a href="../docs/#assistant">the docs</a>.</td></tr>
     </table></div>
-    <p class="source">The app's <b>⚙ Tools</b> window shows exactly which tools it found, their versions and locations.</p>
+    <p class="source">The app's <b>⚙ Tools</b> window shows exactly which tools it found, their versions and locations. Each bundled tool
+      is pinned to a published release and checked against its SHA-256 when the app is built: <a href="https://github.com/RohitLalu/Verilog-Blocks-IDE/blob/main/verilog-ide/tools/tools.lock.json">tools.lock.json</a>.</p>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <h2>Check a download, or get an older version</h2>
-    <p class="sub" style="margin-bottom:12px">Every version, with its release notes and the SHA-256 checksum of each file, is on the
-      <a href="https://github.com/RohitLalu/Verilog-Blocks-IDE/releases">GitHub Releases page</a>. To check a file:</p>
+    <h2 id="verify">Check a download is genuine</h2>
+    <p class="sub" style="margin-bottom:12px">Until the apps are code-signed, you can check a download yourself, two ways. Both rely only on
+      GitHub, not on this site. Releases from 2.2.1 on carry everything below; every version is on the
+      <a href="https://github.com/RohitLalu/Verilog-Blocks-IDE/releases">GitHub Releases page</a>.</p>
     <div class="doc">
-<pre><code># macOS / Linux
-shasum -a 256 VerilogBlocks-IDE-mac-arm64.dmg
-# Windows (PowerShell)
+      <p><b>1. It was built from the public source.</b> Each installer is built by this project's GitHub workflow, which signs a
+        record of the commit it was built from (a <a href="https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations">build
+        attestation</a>). With the <a href="https://cli.github.com">GitHub CLI</a>:</p>
+      <pre><code>gh attestation verify VerilogBlocks-IDE-mac-arm64.dmg --repo RohitLalu/Verilog-Blocks-IDE</code></pre>
+      <p>It prints the workflow and the commit; anything else, or a failure, means the file did not come from this project.</p>
+      <p><b>2. It is the same file the release lists.</b> Download <code>SHA256SUMS.txt</code> from the same release, next to the installer:</p>
+      <pre><code># macOS
+shasum -a 256 --ignore-missing -c SHA256SUMS.txt
+# Linux
+sha256sum --ignore-missing -c SHA256SUMS.txt
+# Windows (PowerShell): compare with the line for this file in SHA256SUMS.txt
 Get-FileHash VerilogBlocks-IDE-Setup-x64.exe -Algorithm SHA256</code></pre>
+      <p><b>What's inside.</b> Each release also lists every npm package in the app (<code>sbom.cdx.json</code>, a CycloneDX software
+        bill of materials) and where each bundled tool comes from, with its checksum (<code>bundled-tools.lock.json</code>; the build
+        refuses any download that doesn't match it).</p>
     </div>
   </div>
 </section>

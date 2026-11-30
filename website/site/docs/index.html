@@ -273,9 +273,10 @@ end</code></pre>
 
     <h2 id="trouble">Troubleshooting</h2>
     <h3>macOS says the app is "damaged"</h3>
-    <p>The app isn't signed by Apple yet. Run <code>xattr -dr com.apple.quarantine "/Applications/VerilogBlocks IDE.app"</code> once, then open it.</p>
+    <p>The app isn't signed by Apple yet. <a href="../download/#verify">Check that the download is genuine</a>, then run <code>xattr -dr com.apple.quarantine "/Applications/VerilogBlocks IDE.app"</code> once, then open it.</p>
     <h3>Windows shows "Windows protected your PC"</h3>
-    <p>The installer isn't code-signed yet. Click <b>More info</b>, then <b>Run anyway</b>.</p>
+    <p>The installer isn't code-signed yet. <a href="../download/#verify">Check that the download is genuine</a>, then click
+      <b>More info</b> and <b>Run anyway</b>.</p>
     <h3>The Linux AppImage doesn't start</h3>
     <p>Make it executable (<code>chmod +x</code>). On Ubuntu 22.04 and newer, AppImages also need FUSE 2: <code>sudo apt install libfuse2</code>
       (on 24.04: <code>libfuse2t64</code>), or start it with <code>--appimage-extract-and-run</code>.</p>

@@ -1,5 +1,7 @@
 # VerilogBlocks IDE (VBiDE)
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/RohitLalu/Verilog-Blocks-IDE/badge)](https://scorecard.dev/viewer/?uri=github.com/RohitLalu/Verilog-Blocks-IDE)
+
 A free desktop app for learning digital and ASIC design. Drag real SkyWater SKY130 (or GF180MCU) standard cells onto a
 canvas and wire them up. The app writes the Verilog, simulates it with Icarus Verilog, synthesises it with Yosys, and
 reports static timing and stuck-at fault coverage (ATPG), checks properties formally with SymbiYosys, and runs cocotb and
@@ -17,9 +19,22 @@ open SKY130 and GF180MCU PDKs, you can design with a **licensed foundry PDK** re
 
 | System | File | First launch |
 |--------|------|--------------|
-| macOS (M1 or newer) | `VerilogBlocks-IDE-mac-arm64.dmg` | Drag the app to Applications. The app is not signed yet, so macOS may call it "damaged": run `xattr -dr com.apple.quarantine "/Applications/VerilogBlocks IDE.app"` once. |
-| Windows 10/11 | `VerilogBlocks-IDE-Setup-x64.exe` (or the portable `-win-x64.zip`) | SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. |
+| macOS (M1 or newer) | `VerilogBlocks-IDE-mac-arm64.dmg` | Drag the app to Applications. The app is not signed yet, so macOS can't confirm who made it and may call it "damaged". [Check the download](#check-a-download), then run `xattr -dr com.apple.quarantine "/Applications/VerilogBlocks IDE.app"` once. |
+| Windows 10/11 | `VerilogBlocks-IDE-Setup-x64.exe` (or the portable `-win-x64.zip`) | Not code-signed yet, so SmartScreen may say "Windows protected your PC". [Check the download](#check-a-download), then click **More info** and **Run anyway**. |
 | Linux x86-64 | `VerilogBlocks-IDE-linux-x86_64.AppImage` | `chmod +x VerilogBlocks-IDE-linux-x86_64.AppImage`, then run it. |
+
+### Check a download
+
+Until the apps are code-signed, check a download yourself (releases from 2.2.1 on):
+
+* **Built from this repository's source:** every installer has a build attestation, signed by GitHub, naming the workflow
+  and commit it was built from. With the [GitHub CLI](https://cli.github.com):
+  `gh attestation verify VerilogBlocks-IDE-mac-arm64.dmg --repo RohitLalu/Verilog-Blocks-IDE`
+* **The file the release lists:** download `SHA256SUMS.txt` from the same release, then
+  `shasum -a 256 --ignore-missing -c SHA256SUMS.txt` (macOS) or `sha256sum --ignore-missing -c SHA256SUMS.txt` (Linux);
+  on Windows, compare `Get-FileHash <file> -Algorithm SHA256` with its line.
+* **What's inside:** `sbom.cdx.json` (every npm package, CycloneDX) and `bundled-tools.lock.json` (source and SHA-256 of
+  each bundled tool; the build refuses a download that doesn't match) are attached to each release.
 
 Fault coverage (ATPG) also needs [atalanta](https://github.com/hsluoyz/Atalanta). It is not bundled because its licence
 allows teaching and research use only, but you can build it yourself in a few minutes:
@@ -275,6 +290,8 @@ does not start the workflow, so it stays empty, and if it is published it become
 Download links point to `releases/latest/download/<file>`, so publishing a release updates them; the installer names
 carry no version number for that reason.
 Public installers never include atalanta (see below).
+The workflow also attests each installer (build provenance) and, once all are uploaded, attaches `SHA256SUMS.txt`,
+`sbom.cdx.json` and `bundled-tools.lock.json` (see *Check a download*); check that the draft has them before publishing.
 
 Until the apps are code-signed, users see a warning the first time they open them:
 

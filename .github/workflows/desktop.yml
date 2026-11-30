@@ -91,6 +91,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
+      id-token: write          # build provenance attestations (below)
+      attestations: write
     defaults:
       run:
         working-directory: verilog-ide
@@ -113,3 +115,42 @@ jobs:
       - run: npm run dist -- --publish always     # uploads to the draft release for this tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Signed proof that these installers were built by this workflow from this commit. Anyone can check a download with
+      #   gh attestation verify <file> --repo RohitLalu/Verilog-Blocks-IDE
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            verilog-ide/release/VerilogBlocks-IDE-*.dmg
+            verilog-ide/release/VerilogBlocks-IDE-*.zip
+            verilog-ide/release/VerilogBlocks-IDE-*.AppImage
+            verilog-ide/release/VerilogBlocks-IDE-*.exe
+
+  # Once every installer is on the draft: SHA256SUMS.txt for all of them, a software bill of materials (npm packages,
+  # CycloneDX) and the pins of the bundled tools (sources, sizes, sha256), so a download can be checked against all three.
+  checksums:
+    needs: release
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: verilog-ide
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: verilog-ide/package-lock.json
+      - run: npm ci
+      - name: Checksums, SBOM and tool pins on the release
+        run: |
+          mkdir ../out
+          gh release download "$GITHUB_REF_NAME" -D ../out -p '*.dmg' -p '*.zip' -p '*.exe' -p '*.AppImage'
+          test "$(ls ../out | wc -l)" -eq 5        # .dmg + .zip (macOS), .AppImage, Setup .exe + .zip (Windows)
+          (cd ../out && sha256sum VerilogBlocks-IDE-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --output-file ../out/sbom.cdx.json
+          cp tools/tools.lock.json ../out/bundled-tools.lock.json
+          gh release upload "$GITHUB_REF_NAME" ../out/SHA256SUMS.txt ../out/sbom.cdx.json ../out/bundled-tools.lock.json --clobber
